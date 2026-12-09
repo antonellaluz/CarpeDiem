@@ -1,7 +1,4 @@
-/*
-  CARPE DIEM — SERVICE WORKER
-  Recebe as notificações push e abre o app quando a pessoa toca nelas.
-*/
+//  Recebe as notificações push e abre o app quando a pessoa toca nelas.
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -20,12 +17,12 @@ self.addEventListener("push", evento => {
     try {
         if (evento.data) dados = { ...dados, ...evento.data.json() };
     } catch (erro) {
-        // usa o padrão
+    
     }
 
     evento.waitUntil((async () => {
         // Se o site já está aberto e à vista, mostra a mensagem dentro dele
-        // (evita notificação duplicada por cima da tela)
+
         const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         const emFoco = janelas.find(j => j.visibilityState === "visible" && j.focused);
 

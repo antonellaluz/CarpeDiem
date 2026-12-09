@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Entrando... - Carpe Diem</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#c795b5">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
+
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .texto-ajuda { font-size: 14px; line-height: 1.5; color: #6b6780; text-align: center; }
+    .voltar { display: block; text-align: center; margin-top: 18px; font-size: 13px; color: #a2709b; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <img src="img/logo.png" alt="Carpe Diem" class="logo-small">
+
+    <h2>ENTRANDO NA SUA CONTA</h2>
+
+    <p id="msg" class="texto-ajuda" aria-live="polite">Só um instante, estamos buscando os seus dados...</p>
+
+    <a id="voltar" href="entrar.html" class="voltar" hidden>Pedir um novo link</a>
+  </div>
+
+  <!-- Página aberta pelo link enviado por e-mail -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="regras.js"></script>
+  <script>
+    (async () => {
+      const msg = document.getElementById("msg");
+      const voltar = document.getElementById("voltar");
+
+      function falhar(texto) {
+        msg.textContent = texto;
+        voltar.hidden = false;
+      }
+
+      try {
+        // O supabase-js lê o login da URL do link; getSession espera isso terminar
+        const { data } = await supabaseClient.auth.getSession();
+        const usuario = data && data.session && data.session.user;
+
+        if (!usuario || usuario.is_anonymous) {
+          falhar("Não encontramos o seu login. O link pode ter expirado ou já foi usado.");
+          return;
+        }
+
+        await garantirSessao();
+        await restaurarPerfilDaNuvem();
+        await carregarEventosDoSupabase();
+
+        // Sem período salvo = conta nova ou perfil que nunca foi sincronizado
+        const temPerfil = localStorage.getItem("carpeDiem_periodo");
+
+        window.location.replace(temPerfil ? "index.html" : "users_info.html");
+      } catch (erro) {
+        console.error(erro);
+        falhar("Não foi possível entrar agora. Tente de novo em instantes.");
+      }
+    })();
+  </script>
+</body>
+</html>

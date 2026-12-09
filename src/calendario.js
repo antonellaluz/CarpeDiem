@@ -1,14 +1,8 @@
-/*
-  CARPE DIEM — CALENDÁRIO E AGENDA
-  Interface da grade semanal e do calendário mensal. As regras (limites de
-  horas, aulas, feriados e validação) e a lista `events` ficam em regras.js,
-  que precisa ser carregado ANTES deste arquivo. Os avisos (avisar, confirmar,
-  toast) vêm do ui.js e o plano contínuo (garantirPlano) vem do planos.js.
-*/
 let weekDaysData = [];
 
-const ALTURA_HORA = 72;
+const ALTURA_HORA = 72;                 
 const PX_POR_MIN = ALTURA_HORA / 60;
+const ALTURA_LINHA_TEXTO = 16;           // altura de cada linha de texto dentro dos blocos (px)    
 
 // Dia exibido no celular (começa no dia de hoje)
 let currentMobileDayIndex = new Date().getDay();
@@ -69,12 +63,43 @@ async function iniciarAgenda() {
     atualizarDatasSemana();
     generateWeeklyGridStructure();
 
-    // 2. Remanejamento automático: estudos não feitos e tarefas em horário reservado
-    const remanejados = manutencaoDeEventos(events, new Date());
+    // 2. Check-in: antes de remanejar, pergunta o que a pessoa realmente fez
+    let remanejar = true;
+    const pendentes = tarefasParaCheckin(events, new Date());
+
+    if (pendentes.length && typeof escolherTarefas === "function") {
+        const resposta = await escolherTarefas({
+            titulo: "Como foram os estudos?",
+            texto:
+                "Alguns blocos de dias anteriores estão sem marcação. " +
+                "Marque os que você fez. O que ficar sem marcar a gente reorganiza para você, sem culpa.",
+            itens: pendentes.map(t => ({
+                id: t.id,
+                titulo: t.title,
+                detalhe: `${dataCurtaBR(t.date)} · ${t.startTime}–${t.endTime}`
+            })),
+            confirmar: "Confirmar",
+            adiar: "Decidir depois"
+        });
+
+        if (resposta.acao === "confirmar") {
+            aplicarCheckin(pendentes, resposta.feitas, formatarDataISO(new Date()));
+
+            if (!(await salvarEventosNoSupabase(events))) {
+                toast("Não foi possível salvar suas respostas agora.", "aviso");
+            }
+        } else {
+            // Decidir depois: não move nada agora; pergunta de novo na próxima vez
+            remanejar = false;
+        }
+    }
+
+    // 3. Remanejamento automático: estudos não feitos e tarefas em horário reservado
+    const remanejados = manutencaoDeEventos(events, new Date(), { remanejar });
 
     if (remanejados.length) await salvarEventosNoSupabase(events);
 
-    // 3. Desenha tudo
+    // 4. Desenha tudo
     renderEvents();
     mostrarResumoRemanejamento(remanejados);
     renderTiraSemana();
@@ -153,6 +178,24 @@ function atualizarDatasSemana() {
                 celula.style.color = "#ffffff";
                 celula.style.borderRadius = "4px 4px 0 0";
             }
+
+            // Clique (ou Enter): abre o calendário completo com este dia selecionado e as tarefas dele
+            const dataISO = formatarDataISO(dia.fullDate);
+
+            const abrirDia = () => abrirDiaNoCalendario(dataISO);
+
+            celula.classList.add("dia-clicavel");
+            celula.setAttribute("role", "button");
+            celula.tabIndex = 0;
+            celula.title = "Ver este dia no calendário completo";
+            celula.addEventListener("click", abrirDia);
+
+            celula.addEventListener("keydown", e => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    abrirDia();
+                }
+            });
 
             cabecalho.appendChild(celula);
         });
@@ -359,7 +402,13 @@ function desenharAulas(coluna, dataISO) {
 
         el.className = "event-block event-aula";
         el.textContent = `Aula · ${bloco.startTime}–${bloco.endTime}`;
-        el.title = "Horário de aula (fixo)";
+        el.title = "Horário de aula (fixo). Clique para ver os detalhes";
+        el.setAttribute("role", "button");
+        el.tabIndex = 0;
+        el.addEventListener("click", () => abrirDetalheBloco({ ...bloco, tipo: "aula" }, dataISO));
+        el.addEventListener("keydown", e => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirDetalheBloco({ ...bloco, tipo: "aula" }, dataISO); }
+        });
 
         posicionarBloco(
             el,
@@ -370,7 +419,7 @@ function desenharAulas(coluna, dataISO) {
         el.style.backgroundColor = "#fcefe5";
         el.style.borderLeft = "3px solid #d99b68";
         el.style.color = "#98643d";
-        el.style.cursor = "default";
+        el.style.cursor = "pointer";
         el.style.zIndex = "5";
 
         coluna.appendChild(el);
@@ -392,9 +441,13 @@ function desenharReservados(coluna, dataISO) {
 
         el.className = "event-block event-reservado";
         el.textContent = `${bloco.title} · ${bloco.startTime}–${bloco.endTime}`;
-        el.title = bloco.tipo === "descanso"
-            ? "Descanso fixo depois da aula: não pode ser usado por tarefas"
-            : "Horário reservado: não pode ser usado por tarefas";
+        el.title = "Horário reservado: não pode ser usado por tarefas. Clique para ver os detalhes";
+        el.setAttribute("role", "button");
+        el.tabIndex = 0;
+        el.addEventListener("click", () => abrirDetalheBloco(bloco, dataISO));
+        el.addEventListener("keydown", e => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirDetalheBloco(bloco, dataISO); }
+        });
 
         posicionarBloco(
             el,
@@ -405,7 +458,7 @@ function desenharReservados(coluna, dataISO) {
         el.style.backgroundColor = cor.fundo;
         el.style.borderLeft = `3px solid ${cor.borda}`;
         el.style.color = cor.texto;
-        el.style.cursor = "not-allowed";
+        el.style.cursor = "pointer";
         el.style.zIndex = "5";
 
         coluna.appendChild(el);
@@ -465,6 +518,27 @@ function desenharFeriado(coluna, data) {
     el.style.boxSizing = "border-box";
 
     coluna.appendChild(el);
+}
+
+// Opções do modal de detalhes: redesenha a tela depois de cada ação
+function opcoesDetalhe() {
+    return {
+        remanejar: remanejarTarefa,
+        aoAlterar: (acao, resultado) => {
+            renderEvents();
+            atualizarMensal();
+
+            if (acao === "concluir") {
+                toast(
+                    resultado ? "Bloco concluído! Você está indo bem 💜" : "Tarefa reaberta.",
+                    resultado ? "sucesso" : "info",
+                    2200
+                );
+            } else if (acao === "excluir") {
+                toast("Tarefa excluída.", "info", 2200);
+            }
+        }
+    };
 }
 
 function renderEvents() {
@@ -536,7 +610,7 @@ function renderEvents() {
             elemento.style.textDecoration = "line-through";
         }
 
-        let dica = "Clique: concluir · Duplo clique: excluir · Botão direito: remanejar";
+        let dica = "Clique para ver os detalhes";
 
         if (evento.remanejada) {
             dica += ` · Remanejada de ${formatarDataCurta(evento.remanejadaDe)}`;
@@ -551,12 +625,49 @@ function renderEvents() {
 
         elemento.title = dica;
 
-        elemento.textContent =
-            (evento.completed ? "✓ " : "") + (evento.remanejada ? "↻ " : "") + evento.title;
+        // Texto do bloco: nome e, abaixo, matéria · assunto (só em blocos de 1h ou mais).
+        // O texto fica num contêiner com altura limitada para NUNCA passar por baixo da pausa.
+        const texto = document.createElement("div");
+
+        texto.className = "event-texto";
+        texto.appendChild(document.createTextNode(
+            (evento.completed ? "✓ " : "") + (evento.remanejada ? "↻ " : "") + evento.title
+        ));
+
+        const assunto = [evento.subject, evento.topic].filter(Boolean).join(" · ");
+
+        if (assunto && fimMinutos - inicioMinutos >= 60) {
+            const linhaAssunto = document.createElement("span");
+
+            linhaAssunto.className = "event-assunto";
+            linhaAssunto.textContent = assunto;
+
+            texto.appendChild(document.createElement("br"));
+            texto.appendChild(linhaAssunto);
+        }
+
+        elemento.textContent = "";
+        elemento.appendChild(texto);
 
         // Pausa de 10 min dentro do bloco (não altera as horas do dia nem da semana)
+        const pausasDoTexto = ehEstudo(evento) ? pausasDoBloco(inicioMinutos, fimMinutos) : [];
+
+        // Espaço útil para o texto: até a primeira pausa (ou o bloco todo, se não houver pausa)
+        const alturaBloco = Math.max(24, (Math.min(fimMinutos, HORA_FINAL * 60) - inicioMinutos) * PX_POR_MIN);
+        const ateAPausa = pausasDoTexto.length
+            ? (pausasDoTexto[0][0] - inicioMinutos) * PX_POR_MIN - 6 - 4   // padding do topo + respiro
+            : alturaBloco - 12;                                             // padding de cima e de baixo
+        const linhasVisiveis = Math.max(1, Math.floor(ateAPausa / ALTURA_LINHA_TEXTO));
+
+        texto.style.lineHeight = `${ALTURA_LINHA_TEXTO}px`;
+        texto.style.maxHeight = `${linhasVisiveis * ALTURA_LINHA_TEXTO}px`;
+        texto.style.overflow = "hidden";
+        texto.style.display = "-webkit-box";
+        texto.style.webkitBoxOrient = "vertical";
+        texto.style.webkitLineClamp = String(linhasVisiveis);
+
         if (ehEstudo(evento)) {
-            const pausas = pausasDoBloco(inicioMinutos, fimMinutos);
+            const pausas = pausasDoTexto;
 
             pausas.forEach(([pa, pb]) =>
                 elemento.appendChild(criarPausa(pa - inicioMinutos, pb - pa))
@@ -568,57 +679,23 @@ function renderEvents() {
             }
         }
 
-        // Clique para concluir ou reabrir tarefa
-        elemento.addEventListener("click", async e => {
+        // Clique (ou Enter) abre os detalhes, com as ações: concluir, remanejar e excluir.
+        // Funciona igual no computador e no celular.
+        elemento.setAttribute("role", "button");
+        elemento.tabIndex = 0;
+
+        const abrirDetalhes = e => {
             e.stopPropagation();
+            abrirDetalheTarefa(evento, opcoesDetalhe());
+        };
 
-            const concluida = await alternarConclusao(evento.id);   // já salva no Supabase
-            renderEvents();
+        elemento.addEventListener("click", abrirDetalhes);
 
-            toast(
-                concluida ? "Bloco concluído! Você está indo bem 💜" : "Tarefa reaberta.",
-                concluida ? "sucesso" : "info",
-                2200
-            );
-        });
-
-        // Duplo clique para excluir
-        elemento.addEventListener("dblclick", async e => {
-            e.stopPropagation();
-
-            const ok = await confirmar(`Deseja excluir "${evento.title}"?`, {
-                titulo: "Excluir tarefa",
-                confirmar: "Excluir",
-                cancelar: "Manter",
-                perigo: true
-            });
-
-            if (!ok) return;
-
-            await excluirEventoNoSupabase(evento.id);
-            events = events.filter(item => item.id !== evento.id);
-            renderEvents();
-            toast("Tarefa excluída.", "info", 2200);
-        });
-
-        // Botão direito para remanejar para o próximo horário livre
-        elemento.addEventListener("contextmenu", async e => {
-            e.preventDefault();
-
-            if (evento.fixed) {
-                avisar("Tarefas fixas não podem ser remanejadas.", {
-                    titulo: "Tarefa fixa",
-                    tipo: "aviso"
-                });
-                return;
+        elemento.addEventListener("keydown", e => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                abrirDetalhes(e);
             }
-
-            const ok = await confirmar(
-                `Mover "${evento.title}" para o próximo horário livre dentro dos limites?`,
-                { titulo: "Remanejar tarefa", confirmar: "Mover" }
-            );
-
-            if (ok) await remanejarTarefa(evento.id);
         });
 
         coluna.appendChild(elemento);
@@ -816,6 +893,7 @@ function renderMonthlyCalendar() {
         }
 
         celula.addEventListener("click", () => selecionarDia(iso));
+        celula.addEventListener("dblclick", () => verNaSemana(iso));
 
         celula.addEventListener("keydown", e => {
             if (e.key === "Enter" || e.key === " ") {
@@ -934,6 +1012,12 @@ function renderPainelDia() {
 
             info.append(nome, tags);
 
+            [hora, info].forEach(parte => {
+                parte.style.cursor = "pointer";
+                parte.title = "Ver detalhes";
+                parte.addEventListener("click", () => abrirDetalheTarefa(t, opcoesDetalhe()));
+            });
+
             const concluir = document.createElement("button");
             concluir.type = "button";
             concluir.className = "dp-btn";
@@ -943,7 +1027,7 @@ function renderPainelDia() {
                 : '<i class="fa-solid fa-check"></i>';
 
             concluir.addEventListener("click", async () => {
-                const feita = await alternarConclusao(t.id);
+                const feita = await alternarConclusaoInteligente(t.id);
 
                 renderEvents();
                 atualizarMensal();
@@ -1009,6 +1093,20 @@ function renderPainelDia() {
     acoes.appendChild(verSemana);
 
     painel.appendChild(acoes);
+}
+
+// Do cabeçalho da semana: abre o calendário completo (mensal) com o dia selecionado
+// e o painel das tarefas dele logo abaixo
+function abrirDiaNoCalendario(iso) {
+    diaSelecionado = iso;
+
+    mostrarVisao(true);
+
+    const painel = document.getElementById("day-panel");
+
+    if (painel && typeof painel.scrollIntoView === "function") {
+        painel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
 }
 
 // Abre a visão semanal na semana do dia escolhido
@@ -1150,63 +1248,6 @@ function obterTarefasPendentes() {
         !evento.fixed &&
         ehEstudo(evento)
     );
-}
-
-// =========================================================
-// QUESTIONÁRIO SEMANAL
-// =========================================================
-
-async function realizarQuestionarioSemanal() {
-    const cansaco = Number(prompt(
-        "Como você se sentiu nesta semana?\n1 - Pouco cansado(a)\n2 - Moderadamente cansado(a)\n3 - Muito cansado(a)"
-    ));
-
-    if (![1, 2, 3].includes(cansaco)) {
-        avisar("Resposta inválida.", { tipo: "aviso" });
-        return;
-    }
-
-    const sono = Number(prompt(
-        "Como foi a qualidade do seu sono?\n1 - Boa\n2 - Regular\n3 - Ruim"
-    ));
-
-    if (![1, 2, 3].includes(sono)) {
-        avisar("Resposta inválida.", { tipo: "aviso" });
-        return;
-    }
-
-    const estresse = Number(prompt(
-        "Como esteve seu nível de estresse?\n1 - Baixo\n2 - Moderado\n3 - Alto"
-    ));
-
-    if (![1, 2, 3].includes(estresse)) {
-        avisar("Resposta inválida.", { tipo: "aviso" });
-        return;
-    }
-
-    localStorage.setItem("carpeDiemQuestionario", JSON.stringify({
-        cansaco,
-        sono,
-        estresse,
-        data: new Date().toISOString()
-    }));
-
-    configuracaoRotina.semanaLeve =
-        cansaco === 3 || sono === 3 || estresse === 3;
-
-    await salvarRotina();
-    renderEvents();
-
-    avisar(
-        configuracaoRotina.semanaLeve
-            ? "Sua próxima semana será planejada com uma carga mais leve: limites menores de estudo por dia, aos sábados e na semana. Cuide do seu descanso!"
-            : "Obrigado pelas respostas! Continue buscando equilíbrio entre estudo e descanso.",
-        { titulo: "Questionário semanal", tipo: "sucesso" }
-    );
-}
-
-function verificarSemanaLeve() {
-    return Boolean(configuracaoRotina.semanaLeve);
 }
 
 // =========================================================

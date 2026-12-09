@@ -14,12 +14,9 @@
   <link rel="stylesheet" href="style.css">
 
   <style>
-    /* Garante que padding e bordas não estoure a largura em telas pequenas */
     *, *::before, *::after {
       box-sizing: border-box;
     }
-
-    /* Adaptação fluida do container principal */
     .container {
       width: 100%;
       max-width: clamp(320px, 92vw, 900px);
@@ -33,7 +30,6 @@
       line-height: 1.3;
     }
 
-    /* Lista flexível para mobile (1 coluna) */
     .vest-lista {
       display: flex;
       flex-direction: column;
@@ -41,7 +37,6 @@
       margin-top: clamp(16px, 3vw, 28px);
     }
 
-    /* Cards com tamanhos fluidos */
     .vest-card {
       display: flex;
       align-items: center;
@@ -107,7 +102,6 @@
       font-size: clamp(13px, 1.3vw, 16px);
     }
 
-    /* Celulares muito pequenos (até 360px) */
     @media (max-width: 360px) {
       .vest-card {
         padding: 10px 12px;
@@ -120,16 +114,17 @@
       }
     }
 
-    /* Tablets e Notebooks (a partir de 768px): organiza os cards em 2 colunas */
     @media (min-width: 768px) {
       .vest-lista {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
         align-items: stretch;
       }
+       .vest-card:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
     }
 
-    /* Monitores grandes e TVs (a partir de 1440px) */
     @media (min-width: 1440px) {
       .container {
         max-width: 1200px;
@@ -147,7 +142,6 @@
       }
     }
 
-    /* Telas Ultra-Wide / TVs 4K (a partir de 1920px) */
     @media (min-width: 1920px) {
       .container {
         max-width: 1450px;
@@ -166,10 +160,15 @@
     <p style="font-size: 13px; color: var(--text-muted); text-align: center;">
       Montamos seu cronograma de acordo com a prova. Você pode ajustar tudo depois.
     </p>
+    <p id="aviso-troca" style="font-size: 13px; color: var(--text-muted); text-align: center;" hidden></p>
 
     <div class="vest-lista" id="vest-lista"></div>
 
     <span id="info" class="duration-display vest-info"></span>
+
+    <p style="text-align:center;margin-top:18px;">
+      <a id="voltar" href="users_info.html?modo=pronto" style="font-size:13px;color:#a2709b;text-decoration:none;">Voltar</a>
+    </p>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -177,13 +176,28 @@
   <script src="regras.js"></script>
   <script src="planos.js"></script>
   <script>
-    // Sem período escolar, volta para o cadastro
+   
     if (!localStorage.getItem('carpeDiem_periodo')) {
-      window.location.href = 'cronograma-pronto.html';
+      window.location.href = 'users_info.html?modo=pronto';
     }
 
     const lista = document.getElementById('vest-lista');
     const info = document.getElementById('info');
+
+    const atual = lerPlano();
+
+    if (atual) {
+      document.getElementById('voltar').href = 'perfil.html';
+      document.getElementById('voltar').textContent = 'Cancelar e voltar ao perfil';
+
+      const aviso = document.getElementById('aviso-troca');
+      aviso.hidden = false;
+      aviso.textContent = `Plano atual: ${PLANOS[atual.chave].nome}. Ao trocar, só os blocos futuros ainda não feitos ` +
+        'do plano são substituídos. Blocos concluídos, tarefas fixas e as suas ficam como estão.';
+    } else if (temPerfil()) {
+      document.getElementById('voltar').href = 'perfil.html';
+      document.getElementById('voltar').textContent = 'Voltar ao perfil';
+    }
 
     Object.entries(PLANOS).forEach(([chave, plano]) => {
       const botao = document.createElement('button');
@@ -207,11 +221,26 @@
       texto.append(nome, desc);
       botao.append(icone, texto);
 
+      if (atual && atual.chave === chave) {
+        botao.style.borderColor = '#c795b5';
+        desc.textContent = 'Plano em uso. ' + plano.descricao;
+      }
+
       botao.addEventListener('click', () => escolher(chave));
       lista.appendChild(botao);
     });
 
     async function escolher(chave) {
+      if (atual && atual.chave !== chave) {
+        const ok = await confirmar(
+          `Trocar o plano ${PLANOS[atual.chave].nome} por ${PLANOS[chave].nome}? ` +
+          'Os blocos futuros não concluídos do plano atual serão substituídos.',
+          { titulo: 'Trocar de cronograma', confirmar: 'Trocar', cancelar: 'Cancelar' }
+        );
+
+        if (!ok) return;
+      }
+
       const botoes = lista.querySelectorAll('button');
       botoes.forEach(b => b.disabled = true);
 

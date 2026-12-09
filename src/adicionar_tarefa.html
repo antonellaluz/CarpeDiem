@@ -12,7 +12,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 
-    <!-- Responsividade desta tela (celular e PC) -->
     <style>
         .pagina-tarefa,
         .pagina-tarefa *,
@@ -52,7 +51,7 @@
             width: 100%;
             max-width: 100%;
             min-height: 44px;
-            font-size: 16px; /* evita zoom automático no iPhone */
+            font-size: 16px; 
         }
 
         .pagina-tarefa .row-group {
@@ -90,7 +89,6 @@
             display: block;
         }
 
-        /* Categoria da tarefa fixa: ocupa a largura toda, alinhada à esquerda */
         .pagina-tarefa #fixa-campos {
             width: 100%;
         }
@@ -102,7 +100,6 @@
             margin-right: 0;
         }
 
-        /* Botões lado a lado, na largura toda */
         .pagina-tarefa .button-group {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -143,7 +140,6 @@
             text-align: center;
         }
 
-        /* Lista das tarefas já salvas nesta sessão */
         .pagina-tarefa .resumo-sessao {
             margin-top: 20px;
             padding: 14px 16px;
@@ -266,10 +262,9 @@
         </div>
 
         <span id="duration-info" class="duration-display"></span>
-        <!-- Avisa na hora se o horário não pode ser usado (aula, sono, lazer, outra tarefa...) -->
+     
         <span id="restricao-info" class="duration-display"></span>
 
-        <!-- Só para tarefas fixas -->
         <div id="fixa-campos" style="display: none;">
             <div class="form-group">
                 <label>Categoria:</label>
@@ -284,14 +279,14 @@
 
         <div id="estudo-campos">
             <div class="form-group">
-                <label>Matéria:</label>
+                <label>Matéria: *</label>
                 <select id="task-subject" onchange="atualizarAssuntos()">
                     <option value="" disabled selected>Selecione a matéria</option>
                 </select>
             </div>
 
             <div class="form-group">
-                <label>Assunto:</label>
+                <label>Assunto: *</label>
                 <select id="task-topic">
                     <option value="" disabled selected>Selecione o assunto</option>
                 </select>
@@ -321,123 +316,17 @@
             <strong>Ok</strong> salva e abre o cronograma.
         </p>
 
-        <!-- Tarefas já salvas nesta visita -->
         <div class="resumo-sessao" id="resumo-sessao" hidden>
             <h2 id="resumo-titulo">Adicionadas agora</h2>
             <ul class="lista-adicionadas" id="lista-adicionadas"></ul>
         </div>
     </div>
 
-    <!-- Ordem: Supabase, ui.js, regras.js -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="ui.js"></script>
     <script src="regras.js"></script>
+    <script src="materias.js"></script>
     <script>
-    // Matérias organizadas por área do ENEM / vestibulares
-    const areasMaterias = {
-        "Linguagens": {
-            "Português": [
-                "Crase", "Análise Sintática", "Concordância Verbal e Nominal", "Regência Verbal e Nominal",
-                "Pontuação", "Semântica e Figuras de Linguagem", "Funções da Linguagem",
-                "Variação Linguística", "Morfologia e Classes de Palavras"
-            ],
-            "Literatura": [
-                "Trovadorismo e Humanismo", "Classicismo", "Barroco", "Arcadismo", "Romantismo",
-                "Realismo e Naturalismo", "Parnasianismo e Simbolismo", "Pré-Modernismo",
-                "Modernismo (1ª, 2ª e 3ª fases)", "Literatura Contemporânea", "Literatura Africana de Língua Portuguesa"
-            ],
-            "Interpretação de Texto e Gêneros Textuais": [
-                "Tipologia Textual", "Gêneros Textuais", "Interpretação de Texto",
-                "Intertextualidade", "Coesão e Coerência", "Texto Verbal e Não Verbal"
-            ],
-            "Inglês": [
-                "Interpretação de Texto", "Verb Tenses", "Vocabulário", "Conectivos",
-                "Phrasal Verbs", "Pronomes e Preposições"
-            ],
-            "Espanhol": [
-                "Interpretação de Texto", "Falsos Cognatos", "Heterossemânticos",
-                "Verbos e Tempos Verbais", "Pronomes", "Vocabulário"
-            ],
-            "Artes": [
-                "Artes Visuais", "Movimentos Artísticos", "Música", "Teatro e Dança",
-                "Cultura Popular Brasileira", "Arte Contemporânea"
-            ],
-            "Educação Física": [
-                "Cultura Corporal", "Esportes e Jogos", "Saúde e Qualidade de Vida",
-                "Ginástica e Dança", "Lutas"
-            ],
-            "Tecnologias da Informação": [
-                "Linguagens Digitais", "Redes Sociais e Mídias", "Cultura Digital"
-            ]
-        },
-        "Ciências Humanas": {
-            "História": [
-                "História Antiga", "Idade Média", "Idade Moderna", "Brasil Colônia", "Brasil Império",
-                "República Velha", "Era Vargas", "Ditadura Militar e Redemocratização",
-                "Revolução Industrial", "Revolução Francesa e Iluminismo", "Imperialismo",
-                "Primeira Guerra Mundial", "Segunda Guerra Mundial", "Guerra Fria",
-                "História da África e Cultura Indígena", "História Contemporânea"
-            ],
-            "Geografia": [
-                "Cartografia", "Geomorfologia e Relevo", "Climatologia", "Hidrografia",
-                "Biomas e Domínios Morfoclimáticos", "Questões Ambientais", "Urbanização",
-                "Demografia", "Agropecuária", "Industrialização", "Geopolítica e Globalização",
-                "Fontes de Energia", "Regionalização do Brasil"
-            ],
-            "Filosofia": [
-                "Pré-Socráticos", "Sócrates, Platão e Aristóteles", "Filosofia Medieval",
-                "Racionalismo e Empirismo", "Iluminismo", "Ética e Moral", "Filosofia Política",
-                "Existencialismo", "Filosofia Contemporânea", "Teoria do Conhecimento"
-            ],
-            "Sociologia": [
-                "Clássicos (Durkheim, Weber e Marx)", "Cultura e Identidade", "Desigualdade Social",
-                "Trabalho e Capitalismo", "Movimentos Sociais", "Cidadania e Direitos Humanos",
-                "Poder, Estado e Política", "Indústria Cultural e Meios de Comunicação"
-            ],
-            "Atualidades": [
-                "Política Nacional", "Política Internacional", "Meio Ambiente", "Economia",
-                "Tecnologia e Sociedade", "Direitos Humanos"
-            ]
-        },
-        "Ciências da Natureza": {
-            "Física": [
-                "Cinemática", "Dinâmica", "Estática", "Trabalho, Energia e Potência", "Gravitação",
-                "Hidrostática", "Termologia", "Termodinâmica", "Óptica", "Ondulatória",
-                "Eletrostática", "Eletrodinâmica", "Eletromagnetismo", "Física Moderna"
-            ],
-            "Química": [
-                "Estrutura Atômica", "Tabela Periódica", "Ligações Químicas", "Funções Inorgânicas",
-                "Estequiometria", "Soluções", "Termoquímica", "Cinética Química", "Equilíbrio Químico",
-                "Eletroquímica", "Química Orgânica", "Radioatividade", "Química Ambiental"
-            ],
-            "Biologia": [
-                "Citologia", "Bioquímica", "Metabolismo Energético", "Genética", "Evolução",
-                "Ecologia", "Fisiologia Humana", "Botânica", "Zoologia",
-                "Microbiologia e Doenças", "Biotecnologia", "Embriologia e Histologia"
-            ]
-        },
-        "Matemática": {
-            "Matemática": [
-                "Operações e Conjuntos Numéricos", "Razão e Proporção", "Porcentagem", "Regra de Três",
-                "Juros Simples e Compostos", "Equações e Inequações", "Funções", "Função Afim e Quadrática",
-                "Função Exponencial e Logarítmica", "Progressões (PA e PG)", "Matrizes e Sistemas Lineares",
-                "Geometria Plana", "Geometria Espacial", "Geometria Analítica", "Trigonometria",
-                "Análise Combinatória", "Probabilidade", "Estatística", "Polinômios e Números Complexos",
-                "Escalas e Unidades de Medida"
-            ]
-        },
-        "Redação": {
-            "Redação": [
-                "Estrutura Dissertativo-Argumentativa", "As 5 Competências do ENEM", "Proposta de Intervenção",
-                "Repertório Sociocultural", "Tema e Tese", "Coesão Textual", "Temas Frequentes do ENEM"
-            ]
-        }
-    };
-
-    // Lista plana (matéria -> assuntos), usada pelo restante da página
-    const materiasAssuntos = {};
-    Object.values(areasMaterias).forEach(grupo => Object.assign(materiasAssuntos, grupo));
-
     const DICAS_CATEGORIA = {
         COMPROMISSO: "Não conta nas horas de estudo, mas ocupa o horário.",
         EXERCICIO: "Não conta nas horas de estudo e pode usar o horário de lazer.",
@@ -450,7 +339,6 @@
     let corSelecionada = '#c795b5';
     let salvando = false;
 
-    // Tarefas salvas nesta visita à página (para a lista "Adicionadas agora")
     const adicionadas = [];
 
     window.addEventListener('DOMContentLoaded', async () => {
@@ -479,17 +367,14 @@
 
         atualizarDicaCategoria();
 
-        // Preenche data e horários vindos do calendário
         preencherPeloCalendario();
 
-        // Carrega as tarefas existentes para a validação de conflitos e limites
         await carregarEventosDoSupabase();
 
         calcularDuracao();
         atualizarRestricoes();
     });
 
-    // Lê ?data=AAAA-MM-DD&inicio=HH:MM&fim=HH:MM da URL
     function preencherPeloCalendario() {
         const params = new URLSearchParams(window.location.search);
 
@@ -655,8 +540,6 @@
         }
     }
 
-    // Único aviso desta página: usa o modal padrão do ui.js (avisar)
-    // e devolve o foco ao campo indicado (padrão: Término).
     function mostrarAviso(titulo, texto, campoFoco = 'task-end') {
         const limpo = titulo.replace(/^[^\p{L}\p{N}]+/u, '');
 
@@ -666,17 +549,11 @@
         });
     }
 
-    // =========================================================
-    // VÁRIAS TAREFAS DE UMA VEZ
-    // =========================================================
-
     function travarBotoes(travar) {
         el('btn-adicionar-mais').disabled = travar;
         el('btn-salvar').disabled = travar;
     }
 
-    // Há algo digitado no formulário? (o início sozinho não conta,
-    // porque ele vem preenchido com o término da tarefa anterior)
     function formularioTemConteudo() {
         return Boolean(
             el('task-name').value.trim() ||
@@ -721,8 +598,6 @@
         caixa.hidden = adicionadas.length === 0;
     }
 
-    // Valida e grava a tarefa que está no formulário.
-    // Retorna "ok", "cancelado" (a pessoa preferiu ajustar) ou "erro".
     async function gravarTarefaAtual() {
         const titulo = el('task-name').value.trim();
         const dataInput = el('task-date').value;
@@ -738,13 +613,23 @@
             return "erro";
         }
 
+        if (tipoAtual === 'variavel') {
+            if (!el('task-subject').value) {
+                mostrarAviso("⚠️ Campo obrigatório", "Escolha a matéria que você vai estudar.", 'task-subject');
+                return "erro";
+            }
+
+            if (!el('task-topic').value) {
+                mostrarAviso("⚠️ Campo obrigatório", "Escolha o assunto. Ele aparece nas suas tarefas do dia para você saber o que estudar.", 'task-topic');
+                return "erro";
+            }
+        }
+
         if (duracaoHoras <= 0) {
             mostrarAviso("⚠️ Horário inválido", "Confira o início e o término da tarefa. O término precisa vir depois do início.");
             return "erro";
         }
 
-        // Garante que a validação use os dados mais recentes do banco
-        // (inclusive as tarefas que você acabou de adicionar)
         await carregarEventosDoSupabase();
 
         const novaTarefa = montarTarefa();
@@ -784,8 +669,6 @@
         return "ok";
     }
 
-    // Limpa o formulário para a próxima tarefa. A data, o tipo e a cor ficam;
-    // o início da próxima já vem com o término da anterior.
     function prepararProxima(tarefaSalva) {
         el('task-name').value = '';
         el('task-subject').selectedIndex = 0;
@@ -801,7 +684,6 @@
         el('task-name').focus();
     }
 
-    // Botão "Adicionar": salva e continua na página
     async function adicionarMais() {
         if (salvando) return;
 
@@ -826,7 +708,6 @@
         }
     }
 
-    // Botão "Ok": salva o que estiver no formulário (se houver) e vai para o cronograma
     async function finalizar() {
         if (salvando) return;
 
@@ -854,7 +735,6 @@
             return;
         }
 
-        // Os botões ficam travados até a página trocar
         toast(
             adicionadas.length === 1
                 ? "Tarefa salva com sucesso! 💜"
@@ -862,8 +742,6 @@
             "sucesso",
             1600
         );
-
-        // Dá tempo de ver a mensagem antes de voltar ao calendário
         await new Promise(r => setTimeout(r, 1000));
         window.location.href = 'calendario.html';
     }

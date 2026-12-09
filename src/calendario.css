@@ -1379,3 +1379,43 @@ body.calendar-body {
     border: 1px solid var(--borda);
     border-radius: 11px;
 }
+/* Cabeçalho dos dias clicável */
+.calendar-header-days-row > .dia-clicavel {
+    cursor: pointer;
+    transition: background 0.2s ease, filter 0.2s ease;
+}
+
+.calendar-header-days-row > .dia-clicavel:hover {
+    background: #f5f2fc;
+}
+
+.calendar-header-days-row > .dia-clicavel:focus-visible {
+    outline: 2px solid var(--roxo);
+    outline-offset: -2px;
+}
+
+/* Cabeçalho dos dias: clicável (abre a agenda do dia) */
+.calendar-header-days-row > .dia-clicavel {
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.calendar-header-days-row > .dia-clicavel:hover {
+    background-color: #f7f3fc;
+}
+
+.calendar-header-days-row > .dia-clicavel:focus-visible {
+    outline: 3px solid rgba(199, 149, 181, .55);
+    outline-offset: -3px;
+}
+
+/* Matéria e assunto dentro do bloco da semana */
+.event-block .event-texto {
+    word-break: break-word;
+}
+
+.event-block .event-assunto {
+    font-size: 11px;
+    font-weight: 500;
+    opacity: .8;
+}

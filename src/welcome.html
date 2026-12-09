@@ -23,10 +23,11 @@
 
   <section id="choice-screen" class="screen hidden">
     <h2 class="choice-title">Como você quer organizar seus estudos hoje?</h2>
-
+    
     <div class="options-container">
       <button class="btn-option" onclick="selectOption('pronto')">Cronograma pronto</button>
       <button class="btn-option" onclick="selectOption('proprio')">Montar meu próprio cronograma</button>
+      <button class="btn-option" onclick="window.location.href='entrar.html'">Já tenho conta</button>
     </div>
   </section>
 
@@ -39,50 +40,30 @@
       choiceScreen.classList.remove('hidden');
     }
 
+    function jaTemCadastro() {
+      return Boolean(localStorage.getItem('carpeDiem_periodo') && localStorage.getItem('carpeDiem_nome'));
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      if (jaTemCadastro()) {
+        window.location.replace('index.html');
+        return;
+      }
+
       const isFirstAccess = localStorage.getItem('carpeDiem_firstAccess');
 
       if (isFirstAccess === null) {
         localStorage.setItem('carpeDiem_firstAccess', 'false');
 
-        setTimeout(() => {
-          goToChoiceScreen();
-        }, 30000);
-
+        setTimeout(goToChoiceScreen, 30000);
         welcomeScreen.addEventListener('click', goToChoiceScreen);
       } else {
-        welcomeScreen.classList.add('hidden');
-        choiceScreen.classList.remove('hidden');
+        goToChoiceScreen();
       }
     });
-
-    function iniciarNovoUsuario() {
-      [
-        'carpeDiem_nome',
-        'carpeDiem_periodo',
-        'carpeDiem_sono',
-        'carpeDiem_lembretes',
-        'carpeDiem_tarefas',
-        'carpeDiemConfiguracao',
-        'carpeDiemQuestionario',
-        'carpeDiem_plano'
-      ].forEach(chave => localStorage.removeItem(chave));
-
-      const id = crypto.randomUUID
-        ? crypto.randomUUID()
-        : String(Date.now()) + Math.random().toString(16).slice(2);
-
-      localStorage.setItem('carpeDiem_usuario_id', id);
-    }
-
+    
     function selectOption(option) {
-      iniciarNovoUsuario();
-
-      if (option === 'pronto') {
-        window.location.href = 'cronograma-pronto.html';
-      } else {
-        window.location.href = 'users_info.html';
-      }
+      window.location.href = 'users_info.html?modo=' + (option === 'pronto' ? 'pronto' : 'proprio');
     }
   </script>
 </body>

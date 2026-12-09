@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Entrar - Carpe Diem</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#c795b5">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
+
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .texto-ajuda { font-size: 13px; line-height: 1.5; color: #6b6780; margin: 0 0 16px; text-align: center; }
+    .status-entrar { font-size: 13px; line-height: 1.5; text-align: center; margin: 14px 0 0; min-height: 20px; }
+    .voltar { display: block; text-align: center; margin-top: 18px; font-size: 13px; color: #a2709b; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <img src="img/logo.png" alt="Carpe Diem" class="logo-small">
+
+    <h2>ENTRAR COM SEU E-MAIL</h2>
+
+    <p class="texto-ajuda">
+      Digite o e-mail que você vinculou ao seu perfil.
+      Enviaremos um link para você entrar neste aparelho.
+    </p>
+    <p class="texto-ajuda">
+      <strong>Atenção:</strong> ao entrar, os dados atuais deste aparelho
+      são substituídos pelos da sua conta.
+    </p>
+
+    <div class="form-group">
+      <label for="email">E-mail</label>
+      <input type="email" id="email" placeholder="voce@exemplo.com" autocomplete="email">
+    </div>
+
+    <button type="button" id="btn-enviar" class="btn-submit">Enviar link</button>
+
+    <p id="status" class="status-entrar" aria-live="polite"></p>
+
+    <a href="perfil.html" class="voltar">Voltar para o perfil</a>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="regras.js"></script>
+  <script>
+    const campoEmail = document.getElementById("email");
+    const botao = document.getElementById("btn-enviar");
+    const elStatus = document.getElementById("status");
+
+    function mostrar(texto, erro) {
+      elStatus.textContent = texto;
+      elStatus.style.color = erro ? "#b3445f" : "#6b6780";
+    }
+
+    async function enviarLink() {
+      const email = campoEmail.value.trim();
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        mostrar("Digite um e-mail válido.", true);
+        return;
+      }
+
+      botao.disabled = true;
+      mostrar("Enviando...", false);
+
+      try {
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email,
+          options: {
+            shouldCreateUser: false,
+            emailRedirectTo: urlDoApp("restaurar.html")
+          }
+        });
+
+        if (error && (error.status === 429 || /rate|seconds|limit/i.test(error.message || ""))) {
+          mostrar("Muitas tentativas. Aguarde um pouco e tente de novo.", true);
+          botao.disabled = false;
+          return;
+        }
+
+        mostrar("Se existir uma conta com este e-mail, enviamos um link. Abra o e-mail neste aparelho e toque no link.", false);
+      } catch (erro) {
+        console.error(erro);
+        mostrar("Não foi possível enviar agora. Tente de novo em instantes.", true);
+        botao.disabled = false;
+      }
+    }
+
+    botao.addEventListener("click", enviarLink);
+    campoEmail.addEventListener("keydown", e => { if (e.key === "Enter") enviarLink(); });
+  </script>
+</body>
+</html>

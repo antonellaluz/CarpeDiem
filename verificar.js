@@ -35,6 +35,24 @@ function listar(dir) {
 }
 
 const rel = p => path.relative(RAIZ, p).split(path.sep).join("/");
+
+// Como fs.existsSync, mas exigindo as MESMAS maiúsculas/minúsculas do nome real do arquivo.
+function existeComCaixa(caminho) {
+  const partes = path.resolve(caminho).split(path.sep);
+  let atual = partes[0] === "" ? path.sep : partes[0] + path.sep;
+
+  for (const parte of partes.slice(1)) {
+    if (!parte) continue;
+
+    let nomes;
+    try { nomes = fs.readdirSync(atual); } catch { return false; }
+
+    if (!nomes.includes(parte)) return false;
+    atual = path.join(atual, parte);
+  }
+
+  return true;
+}
 const ler = p => fs.readFileSync(p, "utf8");
 
 const arquivos = listar(RAIZ);
@@ -46,9 +64,10 @@ console.log(`\nVerificando: ${RAIZ}\nPasta do site: ${rel(SRC) || "."}\n`);
 console.log("— Arquivos necessários —");
 
 const obrigatorios = [
-  "welcome.html", "users_info.html", "cronograma-pronto.html", "escolher-vestibular.html",
+  "welcome.html", "users_info.html", "escolher-vestibular.html", "entrar.html", "restaurar.html",
   "index.html", "calendario.html", "adicionar_tarefa.html", "formulario.html", "perfil.html",
   "regras.js", "planos.js", "calendario.js", "perfil.js", "notificacoes.js", "service-worker.js",
+  "detalhe.js", "bemestar.js", "materias.js",
   "ui.js", "frases.js", "manifest.json", "style.css", "calendario.css", "perfil.css", "formulario.css",
   "img/logo.png", "img/logo_minus.png", "img/icon-192.png", "img/icon-512.png", "img/badge-96.png"
 ];
@@ -148,7 +167,7 @@ textos.filter(a => /\.html$/i.test(a.p)).forEach(a => {
   const reRef = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
   while ((m = reRef.exec(html))) refs.push(m[1]);
 
-  const reLoc = /location\.href\s*=\s*["']([^"']+\.html[^"']*)["']/gi;
+  const reLoc = /(?:location\.(?:href|replace)\s*[=(]\s*|urlDoApp\(\s*)["']([^"']+\.html[^"']*)["']/gi;
   while ((m = reLoc.exec(html))) refs.push(m[1]);
 
   [...new Set(refs)].forEach(ref => {
@@ -157,7 +176,13 @@ textos.filter(a => /\.html$/i.test(a.p)).forEach(a => {
     const alvo = ref.split("#")[0].split("?")[0];
     if (!alvo) return;
 
-    if (!fs.existsSync(path.resolve(dir, alvo))) { erro(`${r}: aponta para "${alvo}", que não existe.`); paginas++; }
+    if (!existeComCaixa(path.resolve(dir, alvo))) {
+      const existeSemCaixa = fs.existsSync(path.resolve(dir, alvo));
+      erro(existeSemCaixa
+        ? `${r}: aponta para "${alvo}", mas o arquivo tem outras maiúsculas/minúsculas. No Windows funciona; no GitHub Pages dá 404.`
+        : `${r}: aponta para "${alvo}", que não existe.`);
+      paginas++;
+    }
   });
 
   const htmlSemComentarios = html.replace(/<!--[\s\S]*?-->/g, "");
@@ -168,7 +193,7 @@ const pos = nome => htmlSemComentarios.indexOf(nome);
     else if (pos("supabase-js") > pos("regras.js")) { erro(`${r}: o Supabase precisa vir ANTES do regras.js.`); paginas++; }
   }
 
-  ["calendario.js", "planos.js", "notificacoes.js", "perfil.js"].forEach(js => {
+  ["calendario.js", "planos.js", "notificacoes.js", "perfil.js", "detalhe.js", "bemestar.js"].forEach(js => {
     if (pos(js) !== -1 && pos("regras.js") === -1) { erro(`${r}: usa ${js} mas não carrega o regras.js.`); paginas++; }
     else if (pos(js) !== -1 && pos(js) < pos("regras.js")) { erro(`${r}: ${js} precisa vir DEPOIS do regras.js.`); paginas++; }
   });

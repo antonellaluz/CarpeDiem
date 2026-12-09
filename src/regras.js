@@ -1,91 +1,67 @@
-/*
-  CARPE DIEM — REGRAS DE ROTINA (compartilhado entre as páginas)
-
-  Limites RÍGIDOS (bloqueiam a tarefa):
-    • Domingo é dia de descanso: NENHUMA atividade pode ser cadastrada
-    • 9h30 por dia somando aulas + trabalho + estudo (8h30 em semana leve)
-    • Integral e misto, em dia de aula: a aula NÃO entra na conta. Depois dela há uma
-      pausa fixa de 1h (começa 30 min após o fim da aula) e o estudo extra tem
-      teto de 2h por dia (1h30 em semana leve)
-    • Sábado (todos os períodos): no máximo 6h líquidas de estudo, sem contar as
-      pausas (5h em semana leve)
-    • 50h por semana (40h em semana leve)
-    • Sem choque de horários: com outras tarefas (inclusive as fixas) ou com a aula
-    • Horários de sono, lazer, almoço e descanso pós-aula são reservados
-      (exercício e descanso podem usar o horário de lazer)
-
-  Horários de aula:
-    • Manhã: 07:00 às 12:30, almoço de 1h (12:30 às 13:30)
-    • Tarde: 13:15 às 18:00, almoço de 1h antes da aula (12:15 às 13:15)
-
-  Categorias de tarefas fixas:
-    • COMPROMISSO: não conta nas horas, ocupa o horário
-    • EXERCICIO: não conta nas horas, pode usar o horário de lazer
-    • TRABALHO: conta nas horas do dia e da semana
-
-  Recomendações FLEXÍVEIS (só avisam; o estudante decide):
-    • Blocos de estudo de até 90 min
-    • Até 4h de estudo extra focado por dia
-    • Integral e misto: estudo extra recomendado de até 1h30 por dia
-    • Sábado: até 4h líquidas de estudo (3h em semana leve)
-    • Até 45h por semana (36h em semana leve)
-    • Feriado: estudar só de manhã (até 12:00) e deixar a tarde livre para descansar
-      (feriados nacionais; não há aula nesses dias)
-    • Atividade fixa que deixe menos de 2h livres no dia: aviso de dia apertado
-
-  Pausa: todo bloco de estudo de 60 min ou mais tem uma pausa de 10 min DENTRO dele
-  (a cada 90 min). A pausa faz parte do bloco, então não aumenta as horas.
-
-  Remanejamento automático de estudos não realizados (veja o final do arquivo):
-    • Nunca volta para o mesmo dia e nunca vai para o domingo
-    • Nunca mexe em tarefas fixas e trata o horário delas como ocupado
-    • Não usa a tarde de feriados (ninguém está lá para confirmar)
-    • Os blocos variáveis podem ser reduzidos para encaixar a tarefa (mínimo 30 min)
-    • Se não couber nesta semana, vai para a semana seguinte
-    • Sempre respeitando os limites do dia e da semana
-*/
-
-// =========================================================
-// CONEXÃO COM O SUPABASE
-// =========================================================
 const SUPABASE_URL = 'https://nwkhbfmfqitdfylwtctl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_F8fKOweuVfgiuCBih5vWcg_bEcQmOwL';
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Lista única de eventos, compartilhada com as páginas (NÃO declare de novo nelas)
 let events = [];
-
-// Texto do último erro do Supabase (útil para mostrar na tela)
 let ultimoErroSupabase = "";
+let usuarioAuthId = null;
+let sessaoPromessa = null;
 
-// ---------------------------------------------------------
-// USUÁRIO: cada pessoa tem um id próprio, guardado neste navegador.
-// Só as tarefas desse id aparecem no cronograma.
-// ---------------------------------------------------------
-const CHAVE_USUARIO = "carpeDiem_usuario_id";
+function garantirSessao() {
+    if (sessaoPromessa) return sessaoPromessa;
 
-function obterUsuarioId() {
-    let id = null;
+    sessaoPromessa = (async () => {
+        try {
+            const { data: atual } = await supabaseClient.auth.getSession();
 
-    try {
-        id = localStorage.getItem(CHAVE_USUARIO);
+            if (atual && atual.session && atual.session.user) {
+                usuarioAuthId = atual.session.user.id;
+                return usuarioAuthId;
+            }
 
-        if (!id) {
-            id = crypto.randomUUID
-                ? crypto.randomUUID()
-                : String(Date.now()) + Math.random().toString(16).slice(2);
+            const { data, error } = await supabaseClient.auth.signInAnonymously();
 
-            localStorage.setItem(CHAVE_USUARIO, id);
+            if (error) throw error;
+
+            usuarioAuthId = data.user.id;
+            return usuarioAuthId;
+        } catch (erro) {
+            console.error("Não foi possível iniciar a sessão:", erro);
+            console.error(
+                "[Carpe Diem · para quem desenvolve] O login anônimo falhou. Ative " +
+                "'Allow anonymous sign-ins' em Supabase > Authentication > Sign In / Providers."
+            );
+            ultimoErroSupabase = erro.message || String(erro);
+            sessaoPromessa = null;   // tenta de novo na próxima chamada
+            return null;
         }
-    } catch (erro) {
-        console.error("Não foi possível ler o usuário:", erro);
-    }
+    })();
 
-    return id || "anonimo";
+    return sessaoPromessa;
 }
 
-// Chame quando um NOVO usuário começar: cria um id novo e limpa os dados locais
+// Mensagem para a pessoa usuária (sem detalhes técnicos)
+const MENSAGEM_SEM_SESSAO =
+    "Não foi possível conectar agora. Verifique sua internet e tente de novo em instantes.";
+
+function obterUsuarioId() {
+    return usuarioAuthId || "anonimo";
+}
+
+// Espera a promessa, mas desiste depois de `ms` milissegundos e devolve `padrao`.
+function comTempo(promessa, ms, padrao = null) {
+    return new Promise(resolve => {
+        const relogio = setTimeout(() => resolve(padrao), ms);
+
+        Promise.resolve(promessa).then(
+            valor => { clearTimeout(relogio); resolve(valor); },
+            erro => { clearTimeout(relogio); console.error(erro); resolve(padrao); }
+        );
+    });
+}
+
+// cria uma sessão anônima nova.
 function iniciarNovoUsuario() {
     [
         "carpeDiem_nome",
@@ -95,19 +71,151 @@ function iniciarNovoUsuario() {
         "carpeDiem_tarefas",
         "carpeDiemConfiguracao",
         "carpeDiemQuestionario",
-        "carpeDiem_plano"
+        "carpeDiem_bemestar",
+        "carpeDiemPerfil",
+        "carpeDiemMeta",
+        "carpeDiem_plano",
+        "carpeDiem_usuario_id",
+        "carpeDiem_firstAccess"
     ].forEach(chave => localStorage.removeItem(chave));
 
-    const id = crypto.randomUUID
-        ? crypto.randomUUID()
-        : String(Date.now()) + Math.random().toString(16).slice(2);
+    // Qualquer outra chave do app (carpeDiem...) e a sessão do Supabase
+    Object.keys(localStorage)
+        .filter(chave => /^carpeDiem/i.test(chave) || /^sb-.+-auth-token/.test(chave))
+        .forEach(chave => localStorage.removeItem(chave));
 
-    localStorage.setItem(CHAVE_USUARIO, id);
+    usuarioAuthId = null;
+    sessaoPromessa = null;
     events = [];
+}
+
+// CONTA COM E-MAIL E PERFIL NA NUVEM
+
+const CHAVES_PERFIL_NUVEM = [
+    "carpeDiem_nome",
+    "carpeDiem_periodo",
+    "carpeDiem_sono",
+    "carpeDiemConfiguracao",
+    "carpeDiemPerfil",
+    "carpeDiemMeta",
+    "carpeDiem_plano",
+    "carpeDiem_materias_prioritarias"
+];
+
+let ultimoPerfilEnviado = "";
+
+// Endereço completo de uma página do app (usado nos links enviados por e-mail)
+function urlDoApp(pagina) {
+    return new URL(pagina, window.location.href).href;
+}
+
+// Envia o perfil para a nuvem (só se mudou desde o último envio)
+async function salvarPerfilNaNuvem() {
+    try {
+        const id = await garantirSessao();
+
+        if (!id) return false;
+
+        const dados = {};
+
+        CHAVES_PERFIL_NUVEM.forEach(chave => {
+            const valor = localStorage.getItem(chave);
+            if (valor !== null) dados[chave] = valor;
+        });
+
+        const texto = JSON.stringify(dados);
+
+        if (!Object.keys(dados).length || texto === ultimoPerfilEnviado) return true;
+
+        const { error } = await supabaseClient
+            .from("perfil_usuario")
+            .upsert({ user_id: id, dados, atualizado_em: new Date().toISOString() });
+
+        if (error) {
+            console.error("Erro ao salvar o perfil na nuvem:", error);
+            return false;
+        }
+
+        ultimoPerfilEnviado = texto;
+        return true;
+    } catch (erro) {
+        console.error(erro);
+        return false;
+    }
+}
+
+// Traz o perfil da nuvem para este aparelho. Retorna true se restaurou algo.
+async function restaurarPerfilDaNuvem() {
+    try {
+        const id = await garantirSessao();
+
+        if (!id) return false;
+
+        const { data, error } = await supabaseClient
+            .from("perfil_usuario")
+            .select("dados")
+            .eq("user_id", id)
+            .maybeSingle();
+
+        if (error || !data || !data.dados) return false;
+
+        let restaurou = false;
+
+        Object.entries(data.dados).forEach(([chave, valor]) => {
+            if (CHAVES_PERFIL_NUVEM.includes(chave) && typeof valor === "string") {
+                localStorage.setItem(chave, valor);
+                restaurou = true;
+            }
+        });
+
+        return restaurou;
+    } catch (erro) {
+        console.error(erro);
+        return false;
+    }
+}
+
+// Vincula um e-mail à conta atual. O Supabase envia um link de confirmação.
+// Retorna { ok, ja, motivo, existe }
+async function vincularEmail(email) {
+    try {
+        await garantirSessao();
+
+        const { data } = await supabaseClient.auth.getUser();
+        const usuario = data && data.user;
+
+        if (!usuario) return { ok: false, motivo: "Não foi possível identificar a sessão." };
+
+        if (usuario.email && usuario.email.toLowerCase() === email.toLowerCase()) {
+            return { ok: true, ja: true };
+        }
+
+        const { error } = await supabaseClient.auth.updateUser(
+            { email },
+            { emailRedirectTo: urlDoApp("perfil.html") }
+        );
+
+        if (error) {
+            const texto = String(error.message || "");
+            const existe = /already|registered|exists/i.test(texto);
+
+            return { ok: false, existe, motivo: texto };
+        }
+
+        return { ok: true };
+    } catch (erro) {
+        console.error(erro);
+        return { ok: false, motivo: erro.message || String(erro) };
+    }
 }
 
 async function carregarEventosDoSupabase() {
     try {
+        if (!(await garantirSessao())) {
+            ultimoErroSupabase = MENSAGEM_SEM_SESSAO;
+            return events;
+        }
+
         const { data, error } = await supabaseClient
             .from('events')
             .select('*')
@@ -135,7 +243,11 @@ async function carregarEventosDoSupabase() {
             duracaoOriginalMin: item.duracao_original_min,
             subject: item.subject,
             topic: item.topic,
-            tentativaFalhaEm: item.tentativa_falha_em || null
+            tentativaFalhaEm: item.tentativa_falha_em || null,
+            dataOriginal: item.data_original || null,
+            inicioOriginal: item.inicio_original || null,
+            fimOriginal: item.fim_original || null,
+            checkinEm: item.checkin_em || null
         }));
 
         const { eventos, alterou } = normalizarEventos(mapeados);
@@ -158,6 +270,11 @@ async function salvarEventosNoSupabase(eventos) {
     try {
         if (!Array.isArray(eventos) || eventos.length === 0) return true;
 
+        if (!(await garantirSessao())) {
+            ultimoErroSupabase = MENSAGEM_SEM_SESSAO;
+            return false;
+        }
+
         const usuarioId = obterUsuarioId();
 
         const payload = eventos.map(e => ({
@@ -177,7 +294,11 @@ async function salvarEventosNoSupabase(eventos) {
             duracao_original_min: e.duracaoOriginalMin || null,
             subject: e.subject || null,
             topic: e.topic || null,
-            tentativa_falha_em: e.tentativaFalhaEm || null
+            tentativa_falha_em: e.tentativaFalhaEm || null,
+            data_original: e.dataOriginal || null,
+            inicio_original: e.inicioOriginal || null,
+            fim_original: e.fimOriginal || null,
+            checkin_em: e.checkinEm || null
         }));
 
         const { error } = await supabaseClient.from('events').upsert(payload);
@@ -189,6 +310,10 @@ async function salvarEventosNoSupabase(eventos) {
         }
 
         ultimoErroSupabase = "";
+
+        // Aproveita para guardar o perfil na nuvem (só envia se mudou)
+        await salvarPerfilNaNuvem();
+
         return true;
     } catch (erro) {
         console.error("Erro ao processar salvamento na nuvem:", erro);
@@ -197,8 +322,43 @@ async function salvarEventosNoSupabase(eventos) {
     }
 }
 
+// Apaga vários eventos de uma vez. Retorna true se apagou, false se deu erro
+async function excluirEventosNoSupabase(ids) {
+    try {
+        if (!Array.isArray(ids) || ids.length === 0) return true;
+
+        if (!(await garantirSessao())) {
+            ultimoErroSupabase = MENSAGEM_SEM_SESSAO;
+            return false;
+        }
+
+        // Em lotes, para não estourar o tamanho da requisição
+        for (let i = 0; i < ids.length; i += 100) {
+            const { error } = await supabaseClient
+                .from('events')
+                .delete()
+                .in('id', ids.slice(i, i + 100))
+                .eq('user_id', obterUsuarioId());
+
+            if (error) {
+                console.error("Erro ao excluir eventos no Supabase:", error);
+                ultimoErroSupabase = error.message || String(error);
+                return false;
+            }
+        }
+
+        return true;
+    } catch (erro) {
+        console.error("Erro ao conectar para excluir:", erro);
+        ultimoErroSupabase = erro.message || String(erro);
+        return false;
+    }
+}
+
 async function excluirEventoNoSupabase(id) {
     try {
+        await garantirSessao();
+
         const { error } = await supabaseClient
             .from('events')
             .delete()
@@ -219,9 +379,7 @@ async function excluirEventoNoSupabase(id) {
     }
 }
 
-// =========================================================
 // CONSTANTES E CONFIGURAÇÃO DE ROTINA
-// =========================================================
 
 const CHAVE_EVENTOS = "carpeDiemEventos";
 
@@ -234,14 +392,9 @@ let configuracaoRotina = {
     descansoObrigatorio: true,
     semanaLeve: false,
     feriasJulho: true,
-    lazer: { inicio: "18:00", fim: "19:00" }   // horário de lazer reservado, todos os dias
+    lazer: { inicio: "18:00", fim: "19:00" }   
 };
 
-// Horários de aula por período (fixos). Cada item é [início, fim].
-//   manhã: 07:00 às 12:30 (almoço de 1h depois, até 13:30)
-//   tarde: 13:15 às 18:00 (almoço de 1h antes, a partir de 12:15)
-//   integral: 9h na escola (07:00 às 16:00, almoço incluso)
-//   misto (tarde e noite): 13:15 às 22:00, com intervalo das 18:00 às 19:00
 const HORARIOS_ESCOLA = {
     manha:    [["07:00", "12:30"]],
     tarde:    [["13:15", "18:00"]],
@@ -260,23 +413,64 @@ function carregarConfiguracao() {
     } catch (erro) {
         console.error("Não foi possível carregar a configuração:", erro);
     }
+
+    encerrarSemanaLeveVencida();
+}
+
+function encerrarSemanaLeveVencida() {
+    const ate = configuracaoRotina.semanaLeveAte;
+
+    if (configuracaoRotina.semanaLeve && ate && formatarDataISO(new Date()) > ate) {
+        configuracaoRotina.semanaLeve = false;
+        configuracaoRotina.semanaLeveAte = null;
+        salvarConfiguracaoLocal();
+    }
+}
+
+function salvarConfiguracaoLocal() {
+    try {
+        localStorage.setItem("carpeDiemConfiguracao", JSON.stringify(configuracaoRotina));
+    } catch (erro) {
+        console.error("Não foi possível salvar a configuração:", erro);
+    }
+}
+
+// Liga ou desliga a semana leve. Ligada, vale por `dias` dias.
+function definirSemanaLeve(ligada, dias = 7) {
+    configuracaoRotina.semanaLeve = Boolean(ligada);
+    configuracaoRotina.semanaLeveAte = ligada
+        ? formatarDataISO(addDias(new Date(), dias))
+        : null;
+
+    salvarConfiguracaoLocal();
+
+    if (typeof salvarPerfilNaNuvem === "function") salvarPerfilNaNuvem();
 }
 
 carregarConfiguracao();
+
+// A pessoa já fez o cadastro inicial neste aparelho?
+function temPerfil() {
+    try {
+        return Boolean(localStorage.getItem("carpeDiem_periodo") && localStorage.getItem("carpeDiem_nome"));
+    } catch (erro) {
+        return false;
+    }
+}
 
 function limitesAtuais() {
     const leve = Boolean(configuracaoRotina.semanaLeve);
 
     return {
-        diario: leve ? 8.5 : 9.5,                   // horas por dia (aula + trabalho + estudo)
+        diario: leve ? 8.5 : 9.5,                   
         semanal: leve ? 40 : 50,
         semanalRecomendado: leve ? 36 : 45,
         focoDiario: 4,
         blocoMaximoMin: 90,
-        extraLongaMin: leve ? 90 : 120,             // integral/misto: teto de estudo extra por dia de aula
-        extraLongaRecomendadoMin: leve ? 60 : 90,   // integral/misto: recomendado (só avisa)
-        sabadoMaxMin: leve ? 300 : 360,             // sábado: estudo líquido máximo (6h)
-        sabadoRecomendadoMin: leve ? 180 : 240      // sábado: estudo líquido recomendado (4h)
+        extraLongaMin: leve ? 90 : 120,             
+        extraLongaRecomendadoMin: leve ? 60 : 90,  
+        sabadoMaxMin: leve ? 300 : 360,             
+        sabadoRecomendadoMin: leve ? 180 : 240      
     };
 }
 
@@ -625,17 +819,85 @@ function horasDeSono() {
     return Math.min(10, Math.max(7, horas));
 }
 
-// Passe a data para incluir almoço e descanso pós-aula
+// Hora em que a pessoa gostaria de ir dormir (23:00). O despertar vem daí:
+// 7h de sono -> acorda 06:00; 9h de sono -> acorda 08:00.
+const HORA_DORMIR_PADRAO_MIN = 23 * 60;
+// Tempo entre acordar e a primeira aula (arrumar-se e ir para a escola)
+const PREPARO_ANTES_DA_AULA_MIN = 60;
+
+function primeiraAulaMin(dataISO) {
+    const inicios = blocosEscolaDoDia(dataISO)
+        .map(b => horarioEmMinutos(b.startTime))
+        .filter(m => m !== null);
+
+    return inicios.length ? Math.min(...inicios) : null;
+}
+
+function ultimaAulaFimMin(dataISO) {
+    const fins = blocosEscolaDoDia(dataISO)
+        .map(b => horarioEmMinutos(b.endTime))
+        .filter(m => m !== null);
+
+    return fins.length ? Math.max(...fins) : null;
+}
+
+// Hora (em minutos) em que a pessoa acorda neste dia.
+// Parte de dormir às 23:00 do dia anterior e acordar depois das horas de sono;
+// se a primeira aula começa antes disso, acorda mais cedo (aula - 1h de preparo).
+function horaDeAcordar(dataISO) {
+    const padrao = HORA_DORMIR_PADRAO_MIN + Math.round(horasDeSono() * 60) - 24 * 60;
+    const aula = primeiraAulaMin(dataISO);
+
+    if (aula === null) return padrao;
+
+    return Math.min(padrao, aula - PREPARO_ANTES_DA_AULA_MIN);
+}
+
+// Hora (em minutos, no próprio dia) em que a pessoa vai dormir.
+// Conta as horas de sono para trás a partir de quando precisa acordar no dia seguinte,
+// nunca depois das 23:00 e nunca antes de a última aula do dia terminar.
+function horaDeDormir(dataISO) {
+    const amanha = formatarDataISO(addDias(parseDataISO(dataISO), 1));
+    const acordarAmanha = horaDeAcordar(amanha) + 24 * 60;
+    let dormir = Math.min(HORA_DORMIR_PADRAO_MIN, acordarAmanha - Math.round(horasDeSono() * 60));
+
+    const fimAula = ultimaAulaFimMin(dataISO);
+
+    if (fimAula !== null) dormir = Math.max(dormir, fimAula);
+
+    return dormir;
+}
+
+// Passe a data para incluir sono da manhã, almoço e descanso pós-aula
 function blocosReservadosDoDia(dataISO = null) {
     const reservados = [];
+    const inicioDoDia = HORA_INICIAL * 60;
     const fimDoDia = HORA_FINAL * 60;
-    const dormir = Math.round((30 - horasDeSono()) * 60);
 
     let teto = fimDoDia;
 
+    if (dataISO) {
+        // Sono da manhã: da hora que o calendário começa até a pessoa acordar
+        const acordar = horaDeAcordar(dataISO);
+
+        if (acordar > inicioDoDia) {
+            reservados.push({
+                startTime: minutosEmHorario(inicioDoDia),
+                endTime: minutosEmHorario(Math.min(acordar, fimDoDia)),
+                title: "Sono",
+                tipo: "sono"
+            });
+        }
+    }
+
+    // Sono da noite: da hora de dormir até o fim do calendário
+    const dormir = dataISO
+        ? horaDeDormir(dataISO)
+        : Math.min(HORA_DORMIR_PADRAO_MIN, fimDoDia);
+
     if (dormir < fimDoDia) {
         reservados.push({
-            startTime: minutosEmHorario(dormir),
+            startTime: minutosEmHorario(Math.max(dormir, inicioDoDia)),
             endTime: minutosEmHorario(fimDoDia),
             title: "Sono",
             tipo: "sono"
@@ -1038,6 +1300,37 @@ function validarTarefa(eventos, tarefa, ignorarId = null) {
 // =========================================================
 
 const DURACAO_MINIMA = 30;
+const REDUCAO_MAXIMA_MIN = 30;  
+
+// Menor duração que a tarefa pode ter: nunca menos de 30 min e nunca mais de 30 min a menos
+function pisoDaTarefa(tarefa, atual = duracaoMinutos(tarefa)) {
+    const original = Math.max(tarefa.duracaoOriginalMin || 0, atual);
+
+    return Math.min(atual, Math.max(DURACAO_MINIMA, original - REDUCAO_MAXIMA_MIN));
+}
+
+// Matérias que a pessoa marcou como prioritárias em Perfil > Preferências.
+// Escolhem horário primeiro e nunca são encurtadas para dar lugar a outra tarefa.
+const CHAVE_MATERIAS_PRIORITARIAS = "carpeDiem_materias_prioritarias";
+
+function materiasPrioritarias() {
+    try {
+        const lista = JSON.parse(localStorage.getItem(CHAVE_MATERIAS_PRIORITARIAS));
+        return Array.isArray(lista) ? lista : [];
+    } catch (erro) {
+        return [];
+    }
+}
+
+function ehPrioritaria(evento) {
+    return Boolean(evento && evento.subject) && materiasPrioritarias().includes(evento.subject);
+}
+
+// Tamanho que a tarefa tinha antes de qualquer redução
+function tamanhoOriginal(tarefa) {
+    return Math.max(duracaoMinutos(tarefa), tarefa.duracaoOriginalMin || 0);
+}
+
 const DIAS_RETROATIVOS = 7;
 
 function duracaoMinutos(tarefa) {
@@ -1070,6 +1363,7 @@ function listarTarefasPerdidas(eventos, agora = new Date()) {
         );
 }
 
+// O dia de origem também vale (desde que o horário ainda não tenha passado).
 function diasCandidatos(agora, origemISO) {
     const hoje = new Date(agora);
     hoje.setHours(0, 0, 0, 0);
@@ -1083,7 +1377,7 @@ function diasCandidatos(agora, origemISO) {
     for (let d = new Date(hoje); d <= fimBusca; d = addDias(d, 1)) {
         const iso = formatarDataISO(d);
 
-        if (iso === origemISO || d.getDay() === 0) continue;
+        if (d.getDay() === 0) continue;
 
         (d <= fimSemana ? atual : proxima).push(iso);
     }
@@ -1157,6 +1451,13 @@ function aplicarMovimento(tarefa, dataISO, inicio, duracao) {
         tarefa.duracaoOriginalMin = duracaoMinutos(tarefa);
     }
 
+    // Guarda onde e com que horário o estudo estava (só na primeira vez), para poder desfazer
+    if (!tarefa.dataOriginal) {
+        tarefa.dataOriginal = origem;
+        tarefa.inicioOriginal = tarefa.startTime;
+        tarefa.fimOriginal = tarefa.endTime;
+    }
+
     tarefa.remanejada = true;
     tarefa.remanejadaDe = origem;
     tarefa.date = dataISO;
@@ -1164,58 +1465,58 @@ function aplicarMovimento(tarefa, dataISO, inicio, duracao) {
     tarefa.startTime = minutosEmHorario(inicio);
     tarefa.endTime = minutosEmHorario(inicio + duracao);
     tarefa.completed = false;
+    delete tarefa.checkinEm;   // se for esquecida de novo, a pessoa é perguntada de novo
 }
 
-function tentarLivre(eventos, tarefa, dataISO, inicioMinimo, permitirReducao) {
-    const original = duracaoMinutos(tarefa);
-    const piso = Math.min(DURACAO_MINIMA, original);
+function tentarLivre(eventos, tarefa, dataISO, inicioMinimo, piso) {
+    const original = tamanhoOriginal(tarefa);
     const capacidade = capacidadeMin(eventos, dataISO, tarefa.id);
     const preferido = horarioEmMinutos(tarefa.startTime);
 
-    let melhor = null;
+    const candidatos = [];
 
+    // Olha TODAS as janelas livres do dia (manhã, tarde ou noite), não só as de cima
     janelasLivres(eventos, dataISO, tarefa.id, inicioMinimo).forEach(([a, b]) => {
         let d = Math.min(original, capacidade, b - a);
 
         if (d < original) d = Math.floor(d / 5) * 5;
         if (d < piso) return;
-        if (d < original && !permitirReducao) return;
 
         const inicio = Math.min(Math.max(preferido, a), b - d);
-        const distancia = Math.abs(inicio - preferido);
 
-        if (
-            !melhor ||
-            d > melhor.d ||
-            (d === melhor.d && distancia < melhor.distancia)
-        ) {
-            melhor = { d, inicio, distancia };
-        }
+        candidatos.push({ d, inicio, distancia: Math.abs(inicio - preferido) });
     });
 
-    if (!melhor) return null;
+    // Melhor primeiro: mais tempo e, empatando, mais perto do horário de origem
+    candidatos.sort((x, y) => (y.d - x.d) || (x.distancia - y.distancia));
 
-    const candidata = {
-        ...tarefa,
-        date: dataISO,
-        day: parseDataISO(dataISO).getDay(),
-        startTime: minutosEmHorario(melhor.inicio),
-        endTime: minutosEmHorario(melhor.inicio + melhor.d)
-    };
+    for (const melhor of candidatos) {
+        const candidata = {
+            ...tarefa,
+            date: dataISO,
+            day: parseDataISO(dataISO).getDay(),
+            startTime: minutosEmHorario(melhor.inicio),
+            endTime: minutosEmHorario(melhor.inicio + melhor.d)
+        };
 
-    if (!validarTarefa(eventos, candidata, tarefa.id).ok) return null;
+        // Se esta janela não passa nas regras do app, tenta a próxima
+        if (!validarTarefa(eventos, candidata, tarefa.id).ok) continue;
 
-    aplicarMovimento(tarefa, dataISO, melhor.inicio, melhor.d);
+        aplicarMovimento(tarefa, dataISO, melhor.inicio, melhor.d);
 
-    return {
-        modo: melhor.d < original ? "reduzida" : "livre",
-        para: dataISO,
-        reduzidos: []
-    };
+        return {
+            modo: melhor.d < original ? "reduzida" : "livre",
+            para: dataISO,
+            reduzidos: []
+        };
+    }
+
+    return null;
 }
 
+// ÚLTIMO RECURSO: encurta as tarefas vizinhas (nunca as prioritárias) para abrir espaço.
 function tentarJanela(eventos, tarefa, dataISO, inicioMinimo) {
-    const original = duracaoMinutos(tarefa);
+    const original = tamanhoOriginal(tarefa);
     const piso = Math.min(DURACAO_MINIMA, original);
     const capacidade = capacidadeMin(eventos, dataISO, tarefa.id);
 
@@ -1226,7 +1527,8 @@ function tentarJanela(eventos, tarefa, dataISO, inicioMinimo) {
             e.id !== tarefa.id &&
             !e.fixed &&
             !e.completed &&
-            ehEstudo(e)
+            ehEstudo(e) &&
+            !ehPrioritaria(e)
         )
         .map(e => ({
             e,
@@ -1268,6 +1570,9 @@ function tentarJanela(eventos, tarefa, dataISO, inicioMinimo) {
         const sobra = resto - cada * k;
 
         if (cada < DURACAO_MINIMA) return;
+
+        // Nenhuma tarefa vizinha pode perder mais de 30 min da sua duração original
+        if (janela.some(x => cada < pisoDaTarefa(x.e, x.f - x.i))) return;
 
         if (!melhor || duracaoTarefa > melhor.duracaoTarefa) {
             melhor = { janela, inicioJanela, duracaoTarefa, cada, sobra };
@@ -1332,7 +1637,7 @@ function tentarJanela(eventos, tarefa, dataISO, inicioMinimo) {
     return { modo: "janela", para: dataISO, reduzidos };
 }
 
-function remanejarTarefaPendente(eventos, tarefa, agora = new Date()) {
+function remanejarTarefaPendente(eventos, tarefa, agora = new Date(), { depoisDe = null } = {}) {
     if (!tarefa || tarefa.fixed || !tarefa.date) return null;
 
     const hojeISO = formatarDataISO(agora);
@@ -1342,40 +1647,58 @@ function remanejarTarefaPendente(eventos, tarefa, agora = new Date()) {
     );
 
     const origem = tarefa.date;
+    const original = tamanhoOriginal(tarefa);
+    const minimoDe = dia => (dia === hojeISO ? minutosAgora : 0);
 
-    const metodos = [
-        (dia, min) => tentarLivre(eventos, tarefa, dia, min, false),
-        (dia, min) => tentarJanela(eventos, tarefa, dia, min),
-        (dia, min) => tentarLivre(eventos, tarefa, dia, min, true)
+    const [atual, proxima] = diasCandidatos(agora, origem);
+    const dias = [...atual, ...proxima].filter(dia => !depoisDe || dia > depoisDe);
+
+    const etapas = [
+        dia => tentarLivre(eventos, tarefa, dia, minimoDe(dia), original),
+        dia => tentarLivre(eventos, tarefa, dia, minimoDe(dia), pisoDaTarefa(tarefa)),
+        dia => tentarLivre(eventos, tarefa, dia, minimoDe(dia), Math.min(DURACAO_MINIMA, original)),
+        dia => tentarJanela(eventos, tarefa, dia, minimoDe(dia))
     ];
 
-    for (const dias of diasCandidatos(agora, origem)) {
+    for (const etapa of etapas) {
         for (const dia of dias) {
-            const minimo = dia === hojeISO ? minutosAgora : 0;
+            const resultado = etapa(dia);
 
-            for (const metodo of metodos) {
-                const resultado = metodo(dia, minimo);
-
-                if (resultado) return { ...resultado, de: origem, tarefa };
-            }
+            if (resultado) return { ...resultado, de: origem, tarefa };
         }
     }
 
     return null;
 }
 
-function remanejarPerdidas(eventos, agora = new Date()) {
+
+function remanejarPerdidas(eventos, agora = new Date(), somenteIds = null) {
     const hojeISO = formatarDataISO(agora);
     const resultados = [];
+    const perdidas = listarTarefasPerdidas(eventos, agora)
+        .sort((a, b) => Number(ehPrioritaria(b)) - Number(ehPrioritaria(a)));
 
-    listarTarefasPerdidas(eventos, agora).forEach(tarefa => {
+    perdidas.forEach(tarefa => {
+        if (somenteIds && !somenteIds.has(tarefa.id)) return;
         if (tarefa.tentativaFalhaEm === hojeISO) return;
 
         const origem = tarefa.date;
+        const inicioAntes = tarefa.startTime;
+        const fimAntes = tarefa.endTime;
+        const jaTinhaOriginal = Boolean(tarefa.dataOriginal) && !tarefa.aliviada;
+
         const resultado = remanejarTarefaPendente(eventos, tarefa, agora);
 
         if (resultado) {
+    
+            if (!jaTinhaOriginal) {
+                tarefa.dataOriginal = origem;
+                tarefa.inicioOriginal = inicioAntes;
+                tarefa.fimOriginal = fimAntes;
+            }
+
             delete tarefa.tentativaFalhaEm;
+            delete tarefa.aliviada;
             resultados.push({ ok: true, ...resultado });
         } else {
             tarefa.tentativaFalhaEm = hojeISO;
@@ -1420,7 +1743,7 @@ function corrigirConflitos(eventos, agora = new Date()) {
             const minimo = origem === hojeISO ? minutosAgora : 0;
 
             const resultado =
-                tentarLivre(eventos, tarefa, origem, minimo, true) ||
+                               tentarLivre(eventos, tarefa, origem, minimo, pisoDaTarefa(tarefa)) ||
                 remanejarTarefaPendente(eventos, tarefa, agora);
 
             if (resultado) {
@@ -1431,9 +1754,309 @@ function corrigirConflitos(eventos, agora = new Date()) {
     return resultados;
 }
 
-function manutencaoDeEventos(eventos, agora = new Date()) {
+// =========================================================
+// SEMANA LEVE: ALÍVIO DOS DIAS QUE PASSARAM DO NOVO LIMITE
+// Ao ligar a semana leve, os limites diminuem. Tarefas de estudo que já estavam marcadas e agora
+// passam do limite são ADIADAS para o próximo dia com folga (nunca antecipadas, nunca para
+// horário que já passou). Tarefas fixas, concluídas e já iniciadas não são mexidas.
+// =========================================================
+
+const DIAS_ALIVIO = 7;
+
+function diaExcedeLimite(eventos, dataISO) {
+    const L = limitesAtuais();
+    const dia = calcularCargaDia(eventos, dataISO);
+
+    if (dia.total > limiteDoDiaHoras(dataISO) + 1e-9) return true;
+    if (parseDataISO(dataISO).getDay() === 6 && dia.estudoLiquidoMin > L.sabadoMaxMin) return true;
+
+    return calcularCargaSemana(eventos, dataISO) > L.semanal + 1e-9;
+}
+
+// Retorna { movidas: [{ titulo, de, para, modo }], mantidas: [{ titulo, data }], diasAcima: [dataISO] }
+function aliviarSemanaLeve(eventos, agora = new Date()) {
+    const hojeISO = formatarDataISO(agora);
+    const minutosAgora = arredondarAcima(agora.getHours() * 60 + agora.getMinutes(), 15);
+    const movidas = [];
+    const mantidas = [];
+    const diasAcima = [];
+
+    // Do último dia para o primeiro: o que sobra da semana sai primeiro do fim dela
+    for (let i = DIAS_ALIVIO - 1; i >= 0; i--) {
+        const dataISO = formatarDataISO(addDias(agora, i));
+
+        if (parseDataISO(dataISO).getDay() === 0) continue;
+
+        const candidatas = eventosDaData(eventos, dataISO)
+            .filter(e =>
+                e.date && e.id && !e.fixed && !e.completed && ehEstudo(e) &&
+                duracaoMinutos(e) > 0 &&
+                (dataISO !== hojeISO || horarioEmMinutos(e.startTime) >= minutosAgora)
+            )
+            .sort((a, b) => horarioEmMinutos(b.startTime) - horarioEmMinutos(a.startTime));
+
+        for (const tarefa of candidatas) {
+            if (!diaExcedeLimite(eventos, dataISO)) break;
+
+            const titulo = tarefa.title;
+            const resultado = remanejarTarefaPendente(eventos, tarefa, agora, { depoisDe: dataISO });
+
+            if (resultado) {
+                tarefa.aliviada = true;
+                movidas.push({ titulo, de: dataISO, para: resultado.para, modo: resultado.modo });
+            } else {
+                mantidas.push({ titulo, data: dataISO });
+            }
+        }
+
+        if (diaExcedeLimite(eventos, dataISO)) diasAcima.push(dataISO);
+    }
+
+    return { movidas, mantidas, diasAcima: diasAcima.sort() };
+}
+
+// remanejar: false = não move estudos esquecidos (a pessoa adiou o check-in)
+function manutencaoDeEventos(eventos, agora = new Date(), { remanejar = true } = {}) {
     return [
         ...corrigirConflitos(eventos, agora),
-        ...remanejarPerdidas(eventos, agora)
+        ...(remanejar ? remanejarPerdidas(eventos, agora) : [])
     ];
+}
+
+// =========================================================
+// CHECK-IN: "VOCÊ FEZ ESTES ESTUDOS?"
+// Antes de remanejar, o app pergunta o que a pessoa realmente fez.
+// =========================================================
+
+// Estudos de dias anteriores sem marcação que ainda não foram perguntados
+function tarefasParaCheckin(eventos, agora = new Date()) {
+    return listarTarefasPerdidas(eventos, agora).filter(t => !t.checkinEm);
+}
+
+// feitasIds: ids que a pessoa marcou como feitos. O resto vira "não fiz".
+function aplicarCheckin(pendentes, feitasIds, hojeISO) {
+    const feitas = new Set(feitasIds);
+
+    pendentes.forEach(t => {
+        if (feitas.has(t.id)) t.completed = true;
+        else t.checkinEm = hojeISO;
+    });
+}
+
+function dataCurtaBR(iso) {
+    return parseDataISO(iso).toLocaleDateString("pt-BR", {
+        weekday: "short", day: "2-digit", month: "2-digit"
+    });
+}
+
+// =========================================================
+// DESFAZER REMANEJAMENTO
+// A pessoa marcou como feita uma tarefa que já tinha sido remanejada:
+//  1) a tarefa volta ao lugar original, concluída;
+//  2) as tarefas encurtadas para dar espaço voltam à duração original, se couber;
+//  3) estudos que ficaram sem espaço ganham outra chance.
+// =========================================================
+
+function recomporDia(eventos, dataISO, agora = new Date()) {
+    const recompostos = [];
+    const minimoHoje = dataISO === formatarDataISO(agora)
+        ? arredondarAcima(agora.getHours() * 60 + agora.getMinutes(), 15)
+        : 0;
+
+    const volateis = () => eventosDaData(eventos, dataISO)
+        .filter(e =>
+            e.date && e.id && !e.fixed && !e.completed && ehEstudo(e) &&
+            horarioEmMinutos(e.startTime) !== null &&
+            horarioEmMinutos(e.endTime) !== null
+        )
+        .sort((a, b) => horarioEmMinutos(a.startTime) - horarioEmMinutos(b.startTime));
+
+    const reduzidas = volateis()
+        .filter(e => e.duracaoOriginalMin && e.duracaoOriginalMin > duracaoMinutos(e))
+        .sort((a, b) =>
+            (b.duracaoOriginalMin - duracaoMinutos(b)) -
+            (a.duracaoOriginalMin - duracaoMinutos(a))
+        );
+
+    reduzidas.forEach(alvo => {
+        const lista = volateis();
+        const idx = lista.findIndex(e => e.id === alvo.id);
+
+        if (idx < 0) return;
+
+        // O alvo cresce e empurra para a frente as tarefas coladas nele
+        const cadeia = [lista[idx]];
+
+        for (let j = idx + 1; j < lista.length; j++) {
+            const ultimo = cadeia[cadeia.length - 1];
+
+            if (horarioEmMinutos(lista[j].startTime) - horarioEmMinutos(ultimo.endTime) <= 5) {
+                cadeia.push(lista[j]);
+            } else {
+                break;
+            }
+        }
+
+        const atual = duracaoMinutos(alvo);
+        const inicio = horarioEmMinutos(alvo.startTime);
+
+        for (let d = alvo.duracaoOriginalMin; d > atual; d -= 5) {
+            // 1ª tentativa: cresce para a frente (empurra as coladas); 2ª: cresce para trás, no espaço livre
+            const tentativas = [
+                { inicioAlvo: inicio, grupo: cadeia },
+                { inicioAlvo: inicio - (d - atual), grupo: [lista[idx]] }
+            ];
+
+            let aplicado = false;
+
+            for (const { inicioAlvo, grupo } of tentativas) {
+                if (inicioAlvo < inicio && inicioAlvo < Math.max(HORA_INICIAL * 60, minimoHoje)) continue;
+
+                const simulados = eventos.map(e => ({ ...e }));
+                let cursor = inicioAlvo;
+
+                grupo.forEach(t => {
+                    const dur = t.id === alvo.id ? d : duracaoMinutos(t);
+                    const sim = simulados.find(s => s.id === t.id);
+
+                    sim.startTime = minutosEmHorario(cursor);
+                    sim.endTime = minutosEmHorario(cursor + dur);
+                    cursor += dur;
+                });
+
+                const valido = grupo.every(t => {
+                    const sim = simulados.find(s => s.id === t.id);
+                    return validarTarefa(simulados, sim, sim.id).ok;
+                });
+
+                if (!valido) continue;
+
+                grupo.forEach(t => {
+                    const sim = simulados.find(s => s.id === t.id);
+                    t.startTime = sim.startTime;
+                    t.endTime = sim.endTime;
+                });
+
+                aplicado = true;
+                break;
+            }
+
+            if (!aplicado) continue;
+
+            recompostos.push({ titulo: alvo.title, de: atual, para: d });
+            break;
+        }
+    });
+
+    return recompostos;
+}
+
+function desfazerRemanejamento(eventos, tarefa, agora = new Date()) {
+    if (!tarefa || !tarefa.remanejada) return null;
+
+    const destino = tarefa.date;
+    const dataOriginal = tarefa.dataOriginal || tarefa.remanejadaDe;
+
+    if (!dataOriginal) return null;
+
+    let inicio = tarefa.inicioOriginal;
+    let fim = tarefa.fimOriginal;
+
+    // Remanejada antes desta versão: não há horário guardado, então aproxima
+    if (!inicio || !fim) {
+        const ini = horarioEmMinutos(tarefa.startTime);
+        const duracao = tarefa.duracaoOriginalMin || duracaoMinutos(tarefa);
+
+        inicio = tarefa.startTime;
+        fim = minutosEmHorario(Math.min(ini + duracao, HORA_FINAL * 60));
+    }
+
+    tarefa.date = dataOriginal;
+    tarefa.day = parseDataISO(dataOriginal).getDay();
+    tarefa.startTime = inicio;
+    tarefa.endTime = fim;
+    tarefa.completed = true;
+    tarefa.remanejada = false;
+    tarefa.remanejadaDe = null;
+    tarefa.duracaoOriginalMin = null;
+
+    delete tarefa.dataOriginal;
+    delete tarefa.inicioOriginal;
+    delete tarefa.fimOriginal;
+    delete tarefa.checkinEm;
+
+    const recompostos = recomporDia(eventos, destino, agora);
+
+    // Estudos que não tinham achado espaço ganham outra chance agora
+    const semEspaco = new Set(
+        eventos.filter(e => e.tentativaFalhaEm).map(e => e.id)
+    );
+
+    eventos.forEach(e => {
+        if (semEspaco.has(e.id)) delete e.tentativaFalhaEm;
+    });
+
+    const encaixadas = semEspaco.size
+        ? remanejarPerdidas(eventos, agora, semEspaco).filter(r => r.ok)
+        : [];
+
+    return { destino, dataOriginal, recompostos, encaixadas };
+}
+
+function textoResumoDesfazer(r) {
+    const linhas = [`Pronto! O bloco ficou registrado em ${dataCurtaBR(r.dataOriginal)}, como feito.`];
+
+    r.recompostos.forEach(x =>
+        linhas.push(`“${x.titulo}” voltou de ${x.de} para ${x.para} min.`)
+    );
+
+    r.encaixadas.forEach(x =>
+        linhas.push(`“${x.tarefa.title}” ganhou um horário em ${dataCurtaBR(x.para)}.`)
+    );
+
+    return linhas.join("\n");
+}
+
+// Use no lugar de alternarConclusao nas telas.
+// Se a tarefa já foi remanejada, pergunta se o estudo foi feito antes.
+async function alternarConclusaoInteligente(id) {
+    const alvo = events.find(e => e.id === id);
+
+    if (!alvo) return null;
+
+    const origem = alvo.dataOriginal || alvo.remanejadaDe;
+
+    if (
+        !alvo.completed &&
+        alvo.remanejada &&
+        !alvo.aliviada &&
+        origem &&
+        origem < formatarDataISO(new Date()) &&
+        typeof confirmar === "function"
+    ) {
+        const jaFeita = await confirmar(
+            `Este bloco foi remanejado de ${dataCurtaBR(origem)}. Você já tinha estudado isso naquele dia?`,
+            {
+                titulo: "Você já tinha feito?",
+                confirmar: "Sim, já tinha feito",
+                cancelar: "Não, fiz agora"
+            }
+        );
+
+        if (jaFeita) {
+            const r = desfazerRemanejamento(events, alvo);
+
+            if (r) {
+                await salvarEventosSalvos(events);
+
+                if (typeof avisar === "function") {
+                    await avisar(textoResumoDesfazer(r), { tipo: "sucesso", titulo: "Tudo ajustado" });
+                }
+
+                return true;
+            }
+        }
+    }
+
+    return alternarConclusao(id);
 }

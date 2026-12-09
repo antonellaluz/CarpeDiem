@@ -38,7 +38,6 @@
       </div>
     </header>
 
-    <!-- CONTA -->
     <section class="profile-card">
 
       <div class="profile-header">
@@ -58,16 +57,18 @@
           <strong id="display-course">Não informado</strong>
         </div>
 
-        <div>
-          <span>Universidade</span>
-          <strong id="display-university">Não informada</strong>
-        </div>
+      <div id="campos-ingresso">
+          <label for="university">Universidade</label>
+          <input type="text" id="university" placeholder="Ex: UFPA">
 
-        <div>
-          <span>Método de ingresso</span>
-          <strong id="display-entry">Não informado</strong>
+          <label for="entry">Método de ingresso</label>
+          <select id="entry">
+            <option value="">Selecione</option>
+            <option value="ENEM/SISU">ENEM / SISU</option>
+            <option value="Vestibular próprio">Vestibular próprio</option>
+            <option value="Outro">Outro</option>
+          </select>
         </div>
-      </div>
 
       <button type="button" class="primary-button" id="edit-profile-btn">
         <i class="fas fa-pen"></i> Editar perfil
@@ -102,8 +103,7 @@
         </div>
       </form>
     </section>
-
-    <!-- FUTURO UNIVERSITÁRIO -->
+  
     <section class="section-card university-section">
 
       <div class="section-heading">
@@ -120,7 +120,6 @@
         <p>É a menor nota com que alguém conseguiu uma vaga naquele curso em uma edição anterior. Serve de meta para você mirar, mas muda a cada ano e não garante aprovação.</p>
       </details>
 
-      <!-- PASSO 1 -->
       <div class="passo">
         <h3><span class="num">1</span> Qual curso você quer fazer?</h3>
 
@@ -154,7 +153,6 @@
         </div>
       </div>
 
-      <!-- PASSO 2 -->
       <div class="passo hidden" id="passo-corte">
         <h3><span class="num">2</span> Esta é a sua meta</h3>
 
@@ -166,7 +164,6 @@
         </div>
       </div>
 
-      <!-- PASSO 3 -->
       <div class="passo hidden" id="passo-nota">
         <h3><span class="num">3</span> Como você está hoje?</h3>
 
@@ -178,7 +175,7 @@
 
         <div id="entrada-media" class="hidden">
           <label id="media-label" for="g-media">Sua média</label>
-          <input type="number" id="g-media" step="0.01" min="0" max="1000" placeholder="Ex: 650">
+          <input type="number" id="g-media" step="0.01" min="0" max="1000" //placeholder="">
         </div>
 
         <div id="entrada-areas" class="hidden">
@@ -217,7 +214,57 @@
         aprovação. Confira sempre o edital e o site oficial da instituição.
       </p>
     </section>
-    <!-- PREFERÊNCIAS -->
+  
+    <section class="section-card">
+
+      <div class="section-heading">
+        <div class="section-icon"><i class="fas fa-calendar-check"></i></div>
+
+        <div>
+          <h2>Meu cronograma</h2>
+          <p>Troque de cronograma quando quiser, sem perder o que é seu.</p>
+        </div>
+      </div>
+
+      <p id="plano-status" class="notif-status" aria-live="polite"></p>
+
+      <div class="management-buttons">
+
+        <button type="button" id="plano-trocar" class="management-button">
+          <i class="fas fa-shuffle"></i>
+          <span>
+            <strong>Trocar de vestibular</strong>
+            <small>Substitui só os blocos futuros do plano. Concluídos, fixos e os seus ficam.</small>
+          </span>
+        </button>
+
+        <button type="button" id="plano-usar" class="management-button">
+          <i class="fas fa-wand-magic-sparkles"></i>
+          <span>
+            <strong>Usar um cronograma pronto</strong>
+            <small>Escolha um vestibular e o Carpe Diem monta os blocos. Suas tarefas continuam.</small>
+          </span>
+        </button>
+
+        <button type="button" id="plano-parar" class="management-button">
+          <i class="fas fa-hand"></i>
+          <span>
+            <strong>Parar de usar o cronograma pronto</strong>
+            <small>Remove só os blocos futuros do plano e fica com o que você criou.</small>
+          </span>
+        </button>
+
+        <a href="adicionar_tarefa.html" class="management-button" style="text-decoration:none;color:inherit;">
+          <i class="fas fa-plus"></i>
+          <span>
+            <strong>Adicionar minhas tarefas</strong>
+            <small>Crie tarefas e atividades fixas, com ou sem cronograma pronto.</small>
+          </span>
+        </a>
+
+      </div>
+    </section>
+
     <section class="section-card">
 
       <div class="section-heading">
@@ -229,6 +276,12 @@
         </div>
       </div>
 
+       <div style="margin-bottom:18px;">
+        <strong>Matérias prioritárias</strong>
+        <p>Marque as que você tem mais dificuldade ou que mais pesam na sua prova. Se algum estudo precisar ser remanejado, essas matérias escolhem o horário primeiro e nunca são encurtadas para dar lugar a outra.</p>
+        <div class="chips" id="chips-prioridade"></div>
+      </div>
+
       <div class="setting-row">
         <div>
           <strong>Lembretes de estudo</strong>
@@ -238,6 +291,43 @@
 
         <label class="toggle">
           <input type="checkbox" id="notifications">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      
+      <div class="setting-row" style="margin-top:18px;">
+        <div>
+          <strong>Semana leve</strong>
+          <p>Limites menores de estudo por dia, aos sábados e na semana. Liga sozinha quando o formulário percebe cansaço e desliga depois de 7 dias.</p>
+          <p id="semana-leve-status" class="notif-status"></p>
+        </div>
+
+        <label class="toggle">
+          <input type="checkbox" id="pref-semana-leve">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row" style="margin-top:18px;">
+        <div>
+          <strong>Sugestões de pausa</strong>
+          <p>No horário de descanso, uma ideia leve do que fazer, longe da tela de estudo. No máximo 1 por dia.</p>
+        </div>
+
+        <label class="toggle">
+          <input type="checkbox" id="pref-pausas" checked disabled>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row" style="margin-top:18px;">
+        <div>
+          <strong>Lembrete de fim do dia</strong>
+          <p>Às 21h, um aviso para marcar o que você estudou. Só aparece se houver algum bloco sem marcação.</p>
+        </div>
+
+        <label class="toggle">
+          <input type="checkbox" id="pref-checkin" checked disabled>
           <span class="toggle-slider"></span>
         </label>
       </div>
@@ -253,7 +343,6 @@
       </div>
     </section>
 
-    <!-- GERENCIAMENTO -->
     <section class="section-card">
 
       <div class="section-heading">
@@ -270,8 +359,8 @@
         <button type="button" id="restore-btn" class="management-button">
           <i class="fas fa-rotate-left"></i>
           <span>
-            <strong>Refazer cronograma</strong>
-            <small>Apaga as tarefas e escolhe um novo plano de estudos.</small>
+            <strong>Apagar todas as tarefas</strong>
+            <small>Remove todas as tarefas, inclusive as fixas e as suas, e o plano. Perfil e meta ficam.</small>
           </span>
         </button>
 
@@ -279,7 +368,15 @@
           <i class="fas fa-trash"></i>
           <span>
             <strong>Apagar meus dados</strong>
-            <small>Exclui perfil, atividades e configurações.</small>
+            <small>Apaga tudo e volta para a tela inicial para recomeçar do zero.</small>
+          </span>
+        </button>
+
+        <button type="button" id="entrar-btn" class="management-button">
+          <i class="fas fa-envelope"></i>
+          <span>
+            <strong>Entrar em outra conta</strong>
+            <small>Já tem conta com e-mail? Entre para trazer seus dados.</small>
           </span>
         </button>
 
@@ -300,10 +397,10 @@
 
   </main>
 
-  <!-- Ordem: Supabase, ui.js, regras.js, notificacoes.js, perfil.js -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="ui.js"></script>
   <script src="regras.js"></script>
+  <script src="planos.js"></script>
   <script src="notificacoes.js"></script>
   <script src="perfil.js"></script>
 </body>

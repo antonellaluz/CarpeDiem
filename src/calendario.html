@@ -19,7 +19,6 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
-    <!-- Tira de dias do celular (aparece só em telas pequenas) -->
     <style>
         .mobile-week-strip {
             display: none;
@@ -60,7 +59,6 @@
         @media (max-width: 768px) {
             .mobile-week-strip { display: flex; }
 
-            /* mostra só o dia escolhido, sem rolagem lateral */
             .schedule-card { overflow-x: hidden; }
 
             .time-blocking-grid {
@@ -71,10 +69,11 @@
         }
     </style>
 
-    <!-- Ordem: Supabase, ui.js, regras.js, notificacoes.js, calendario.js -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="ui.js" defer></script>
     <script src="regras.js" defer></script>
+    <script src="materias.js" defer></script>
+    <script src="detalhe.js" defer></script>
     <script src="planos.js" defer></script>
     <script src="notificacoes.js" defer></script>
     <script src="calendario.js" defer></script>
@@ -119,7 +118,6 @@
 
             <div class="calendar-actions">
 
-                <!-- Semana anterior / esta semana / próxima (só na visão semanal) -->
                 <div class="week-nav" id="week-nav">
                     <button type="button" class="cal-icon-btn" onclick="mudarSemana(-1)" title="Semana anterior">
                         <i class="fa-solid fa-chevron-left"></i>
@@ -152,7 +150,6 @@
 
         </header>
 
-        <!-- Visão semanal (no celular mostra um dia por vez) -->
         <section class="schedule-card" id="weekly-card-view">
 
             <div class="mobile-week-strip" id="mobile-week-strip"></div>
@@ -169,7 +166,6 @@
 
         </section>
 
-        <!-- Visão mensal -->
         <section class="monthly-wrapper" id="monthly-card-view" style="display: none;">
 
             <div class="monthly-toolbar">
@@ -203,7 +199,6 @@
                 <span><i class="m-dot fixa" style="--c:#8170b8"></i> tarefa fixa</span>
             </div>
 
-            <!-- Atividades do dia escolhido -->
             <div class="day-panel" id="day-panel"></div>
 
         </section>

@@ -28,7 +28,6 @@
       </nav>
     </aside>
 
-
     <main class="main-content">
       <div class="container">
 
@@ -39,19 +38,19 @@
         <div class="cards-grid">
 
           <div class="form-group">
-            <label class="question-header">Como está a tua energia emocional hoje?</label>
+            <label class="question-header">Como está a sua energia emocional hoje?</label>
             <div class="options-container">
               <label class="btn-option">
-                <input type="radio" name="energia"> Elevada: Sinto-me com força e motivação.
+                <input type="radio" name="energia" value="elevada"> Elevada: Sinto-me com força e motivação.
               </label>
               <label class="btn-option">
-                <input type="radio" name="energia"> Equilibrada: Sinto-me bem, num ritmo normal.
+                <input type="radio" name="energia" value="equilibrada"> Equilibrada: Sinto-me bem, num ritmo normal.
               </label>
               <label class="btn-option">
-                <input type="radio" name="energia"> Baixa: Sinto-me sem energia ou cansado(a).
+                <input type="radio" name="energia" value="baixa"> Baixa: Sinto-me sem energia ou cansado(a).
               </label>
               <label class="btn-option">
-                <input type="radio" name="energia"> Esgotada: Sinto-me no limite ou sobrecarregado(a).
+                <input type="radio" name="energia" value="esgotada"> Esgotada: Sinto-me no limite ou sobrecarregado(a).
               </label>
             </div>
           </div>
@@ -60,40 +59,43 @@
             <label class="question-header">Como foi seu sono?</label>
             <div class="options-container">
               <label class="btn-option">
-                <input type="radio" name="sono"> Repousante
+                <input type="radio" name="sono" value="repousante"> Repousante
               </label>
               <label class="btn-option">
-                <input type="radio" name="sono"> Razoável
+                <input type="radio" name="sono" value="razoavel"> Razoável
               </label>
               <label class="btn-option">
-                <input type="radio" name="sono"> Agitado
+                <input type="radio" name="sono" value="agitado"> Agitado
               </label>
               <label class="btn-option">
-                <input type="radio" name="sono"> Insuficiente
+                <input type="radio" name="sono" value="insuficiente"> Insuficiente
               </label>
             </div>
           </div>
 
           <div class="form-group">
-            <label class="question-header">Que tipo de apoio precisas hoje?</label>
+            <label class="question-header">Que tipo de apoio você precisa hoje?</label>
             <div class="options-container">
               <label class="btn-option">
-                <input type="radio" name="apoio"> "Preciso de avançar com tarefas pequenas."
+                <input type="radio" name="apoio" value="tarefas_pequenas"> "Preciso avançar com tarefas pequenas."
               </label>
               <label class="btn-option">
-                <input type="radio" name="apoio"> "Preciso de pausas e descanso."
+                <input type="radio" name="apoio" value="pausas"> "Preciso de pausas e descanso."
               </label>
               <label class="btn-option">
-                <input type="radio" name="apoio"> "Preciso apenas de manter a rotina básica."
+                <input type="radio" name="apoio" value="rotina_basica"> "Preciso apenas manter a rotina básica."
               </label>
               <label class="btn-option">
-                <input type="radio" name="apoio"> "Não quero fazer nada."
+                <input type="radio" name="apoio" value="nada"> "Não quero fazer nada."
               </label>
             </div>
           </div>
         </div>
 
-        <a href="index.html" class="btn-submit">Ok</a>
+        <a href="#" id="btn-enviar" class="btn-submit">Ok</a>
+
+        <!-- Painel com as respostas dos últimos 7 dias e o resultado da semana (preenchido por bemestar.js) -->
+        <section id="painel-semana" class="painel-semana" aria-label="Sua semana"></section>
       </div>
     </main>
   </div>
@@ -104,6 +106,14 @@
     <a href="formulario.html"><i class="fa-solid fa-file-lines"></i></a>
     <a href="perfil.html"><i class="fa-solid fa-user"></i></a>
   </nav>
-  </div>
+
+  <!-- A ordem importa: Supabase, ui.js, regras.js e só depois bemestar.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="ui.js"></script>
+  <script src="regras.js"></script>
+  <script src="bemestar.js"></script>
+  <script>
+    iniciarFormulario();
+  </script>
 </body>
 </html>

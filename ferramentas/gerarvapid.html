@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gerar chaves VAPID - Carpe Diem</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; color: #343044; line-height: 1.5; }
+    h1 { font-size: 20px; }
+    button { background: #c795b5; color: #fff; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 600; cursor: pointer; }
+    label { display: block; margin-top: 18px; font-weight: 600; font-size: 14px; }
+    textarea { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; border: 1px solid #ddd; border-radius: 10px; font-family: monospace; font-size: 12px; }
+    .aviso { background: #fff4f4; border: 1px solid #f0b8c0; padding: 12px; border-radius: 10px; font-size: 13px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Gerar chaves VAPID (Web Push)</h1>
+  <p>As chaves são criadas <strong>aqui, no seu navegador</strong>. Nada é enviado para a internet.
+     Feche a página depois de copiar.</p>
+
+  <button id="gerar" type="button">Gerar novo par de chaves</button>
+
+  <label for="pub">Chave PÚBLICA → cole no arquivo de notificações do app (VAPID_PUBLIC_KEY) e no Secret VAPID_PUBLIC_KEY</label>
+  <textarea id="pub" rows="3" readonly></textarea>
+
+  <label for="priv">Chave PRIVADA → cole SÓ no Secret VAPID_PRIVATE_KEY do Supabase</label>
+  <textarea id="priv" rows="2" readonly></textarea>
+
+  <div class="aviso">
+    <strong>Atenção:</strong> a chave privada é secreta. Não coloque no GitHub, no código do app, nem em conversas.
+    Se gerar um par novo, as pessoas que já ativaram os lembretes precisam ativar de novo.
+  </div>
+
+  <script>
+    function paraB64u(bytes) {
+      let s = "";
+      bytes.forEach(b => s += String.fromCharCode(b));
+      return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function deB64u(texto) {
+      const b64 = texto.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - texto.length % 4) % 4);
+      return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    }
+
+    document.getElementById("gerar").addEventListener("click", async () => {
+      const par = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      const jwk = await crypto.subtle.exportKey("jwk", par.privateKey);
+
+      const publica = new Uint8Array(65);
+      publica[0] = 4;
+      publica.set(deB64u(jwk.x), 1);
+      publica.set(deB64u(jwk.y), 33);
+
+      document.getElementById("pub").value = paraB64u(publica);
+      document.getElementById("priv").value = jwk.d;
+    });
+  </script>
+</body>
+</html>

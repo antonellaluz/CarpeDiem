@@ -23,7 +23,11 @@
     .task-item.concluida strong { text-decoration: line-through; }
     .tarefas-vazio { color: #918da0; font-size: 14px; padding: 10px 4px; }
     .tarefas-vazio a { color: #c795b5; font-weight: 600; text-decoration: none; }
-    .aviso-remanejamento { color: #918da0; font-size: 12px; margin: -6px 0 12px; }
+    .task-item .tarefa-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .task-item .tarefa-chip { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #eeeafa; color: #6a5a9a; }
+    .task-item .tarefa-chip.vazio { background: transparent; border: 1px dashed #c9bfe0; color: #918da0; font-weight: 500; }
+    .task-item .tarefa-chip.assunto { background: #fbeef6; color: #9a5f86; }
+    .task-item:focus-visible { outline: 3px solid rgba(199,149,181,.55); outline-offset: 2px; }
 
     .todo-vazio { list-style: none; color: #918da0; font-size: 13px; padding: 8px 4px; }
     .todo-item .todo-remove { margin-left: auto; background: none; border: none; color: #b9aec4; font-size: 17px; line-height: 1; padding: 0 2px; cursor: pointer; }
@@ -65,7 +69,6 @@
 
       <div class="tasks-card">
         <h3>Tarefas do dia</h3>
-        <p class="aviso-remanejamento" id="aviso-remanejamento" hidden></p>
 
         <div id="tasks-container">
           <p class="tarefas-vazio">Carregando tarefas...</p>
@@ -87,7 +90,7 @@
         <a href="formulario.html" class="card-action">
           <div>
             <h4>Responder Formulário</h4>
-            <p>Disponível por 24h. Responda quando quiser!</p>
+            <p id="form-status">Leva 1 minuto. Responda quando quiser!</p>
           </div>
           <i class="fa-solid fa-chevron-right"></i>
         </a>
@@ -96,17 +99,15 @@
     </div>
   </main>
 
-  <!-- 1º Supabase, 2º regras.js, 3º frases.js (a ordem importa) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="ui.js"></script>
   <script src="regras.js"></script>
+  <script src="materias.js"></script>
+  <script src="detalhe.js"></script>
   <script src="planos.js"></script>
+  <script src="bemestar.js"></script>
   <script src="frases.js"></script>
   <script>
-
-    // =========================================================
-    // CABEÇALHO
-    // =========================================================
 
     function saudacao(hora) {
       if (hora < 12) return 'Bom dia';
@@ -125,11 +126,13 @@
       data = data.charAt(0).toUpperCase() + data.slice(1);
 
       document.getElementById('current-date').textContent = data;
-    }
 
-    // =========================================================
-    // TAREFAS DO DIA
-    // =========================================================
+      // Frase do dia: muda sozinha à meia-noite (ver frases.js)
+      const frase = fraseDoDia(agora);
+
+      document.getElementById('quote-text').textContent = `“${frase.texto}”`;
+      document.getElementById('quote-author').textContent = frase.autor ? `— ${frase.autor}` : '';
+    }
 
     function tarefasDeHoje() {
       const hojeISO = formatarDataISO(new Date());
@@ -153,6 +156,48 @@
       return cores[cor] || '#8170b8';
     }
 
+    const ROTULOS_CATEGORIA = {
+      ESTUDO: 'Estudo', QUESTOES: 'Questões', ESCOLA: 'Aula', TRABALHO: 'Trabalho',
+      COMPROMISSO: 'Compromisso', EXERCICIO: 'Exercício', DESCANSO: 'Descanso', SONO: 'Sono'
+    };
+
+    // Remanejar pela tela inicial (mesma regra do cronograma)
+    async function remanejarDaHome(id) {
+      const tarefa = events.find(e => e.id === id);
+      if (!tarefa) return;
+
+      const resultado = remanejarTarefaPendente(events, tarefa, new Date());
+
+      if (!resultado) {
+        await avisar(
+          'Não encontrei espaço nas próximas duas semanas dentro dos limites de horas. A tarefa não foi movida.',
+          { titulo: 'Sem espaço', tipo: 'aviso' }
+        );
+        return;
+      }
+
+      await salvarEventosSalvos(events);
+      renderizarTarefasDoDia();
+      toast(`"${tarefa.title}" foi para ${dataCurtaBR(resultado.para)}, ${tarefa.startTime}–${tarefa.endTime}.`, 'sucesso', 3500);
+    }
+
+    function opcoesDetalhe() {
+      return {
+        remanejar: remanejarDaHome,
+        aoAlterar: acao => {
+          renderizarTarefasDoDia();
+          if (acao === 'excluir') toast('Tarefa excluída.', 'info', 2200);
+        }
+      };
+    }
+
+    function criarChip(texto, classe) {
+      const chip = document.createElement('span');
+      chip.className = 'tarefa-chip' + (classe ? ' ' + classe : '');
+      chip.textContent = texto;
+      return chip;
+    }
+
     function renderizarTarefasDoDia() {
       const container = document.getElementById('tasks-container');
       if (!container) return;
@@ -174,6 +219,9 @@
         const item = document.createElement('div');
 
         item.className = `task-item clicavel ${tarefa.completed ? 'concluida' : ''}`;
+        item.setAttribute('role', 'button');
+        item.tabIndex = 0;
+        item.title = 'Ver detalhes';
         item.style.cssText =
           'display:flex;align-items:center;justify-content:space-between;gap:12px;' +
           'padding:10px 12px;background:#f9f8fc;border-radius:8px;' +
@@ -182,25 +230,53 @@
         const info = document.createElement('div');
 
         const titulo = document.createElement('strong');
-        titulo.textContent = tarefa.title;
+        titulo.textContent = (tarefa.remanejada ? '↻ ' : '') + tarefa.title;
 
         const detalhe = document.createElement('small');
         detalhe.style.cssText = 'display:block;color:#64748b;margin-top:2px;';
         detalhe.textContent =
-          `${tarefa.startTime} - ${tarefa.endTime} (${categoriaDe(tarefa)})`;
+          `${tarefa.startTime} - ${tarefa.endTime} · ${ROTULOS_CATEGORIA[categoriaDe(tarefa)] || categoriaDe(tarefa)}`;
 
         info.append(titulo, detalhe);
+
+        if (tarefa.subject || tarefa.topic) {
+          const chips = document.createElement('div');
+          chips.className = 'tarefa-chips';
+
+          if (tarefa.subject) chips.appendChild(criarChip(tarefa.subject));
+          if (tarefa.topic) chips.appendChild(criarChip(tarefa.topic, 'assunto'));
+
+          info.appendChild(chips);
+        } else if (ehEstudo(tarefa) && !tarefa.fixed) {
+          const chips = document.createElement('div');
+          chips.className = 'tarefa-chips';
+          chips.appendChild(criarChip('Toque para definir matéria e assunto', 'vazio'));
+          info.appendChild(chips);
+        }
 
         const caixa = document.createElement('input');
         caixa.type = 'checkbox';
         caixa.checked = Boolean(tarefa.completed);
         caixa.style.cursor = 'pointer';
         caixa.title = 'Marcar como concluída';
+        caixa.setAttribute('aria-label', `Concluir ${tarefa.title}`);
+
+        caixa.addEventListener('click', e => e.stopPropagation());
 
         caixa.addEventListener('change', async () => {
           caixa.disabled = true;
-          await alternarConclusao(tarefa.id);
+          await alternarConclusaoInteligente(tarefa.id);
           renderizarTarefasDoDia();
+        });
+
+        const abrir = () => abrirDetalheTarefa(tarefa, opcoesDetalhe());
+
+        item.addEventListener('click', abrir);
+        item.addEventListener('keydown', e => {
+          if (e.target === item && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            abrir();
+          }
         });
 
         item.append(info, caixa);
@@ -208,6 +284,18 @@
       });
 
       container.appendChild(lista);
+    }
+
+    // Cartão do formulário: diz se já foi respondido hoje
+    function atualizarCartaoFormulario() {
+      const texto = document.getElementById('form-status');
+      if (!texto || typeof lerBemEstarLocal !== 'function') return;
+
+      const hoje = formatarDataISO(new Date());
+
+      if (lerBemEstarLocal().some(r => r.data === hoje)) {
+        texto.textContent = 'Você já respondeu hoje. Toque para atualizar.';
+      }
     }
 
     // =========================================================
@@ -293,20 +381,21 @@
       });
     }
 
-    // =========================================================
-    // INICIALIZAÇÃO
-    // =========================================================
+ 
 
     document.addEventListener('DOMContentLoaded', async () => {
       renderCabecalho();
       renderizarLembretes();
       configurarFormularioLembretes();
 
-      // Espera o Supabase responder ANTES de desenhar as tarefas
+      atualizarCartaoFormulario();
+
       await carregarEventosDoSupabase();
+
+      if (typeof garantirPlano === 'function') await garantirPlano();
+
       renderizarTarefasDoDia();
 
-      // Atualiza ao voltar para a aba ou para a página
       document.addEventListener('visibilitychange', async () => {
         if (!document.hidden) {
           await carregarEventosDoSupabase();

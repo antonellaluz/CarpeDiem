@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Informações do Usuário</title>
+  <title>Seus dados - Carpe Diem</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
@@ -64,9 +64,23 @@
  <script src="ui.js"></script>
   <script>
     const SONO_MINIMO = 7;
-    const SONO_MAXIMO = 24;
+    const SONO_MAXIMO = 10;
 
     const sonoInput = document.getElementById('sleep-hours');
+
+    // ?modo=pronto | proprio (padrão: proprio)
+    const MODO = new URLSearchParams(window.location.search).get('modo') === 'pronto' ? 'pronto' : 'proprio';
+
+    // Se a pessoa já tem cadastro, mostra os dados atuais para só conferir
+    (function preencher() {
+      const nome = localStorage.getItem('carpeDiem_nome');
+      const periodo = localStorage.getItem('carpeDiem_periodo');
+      const sono = localStorage.getItem('carpeDiem_sono');
+
+      if (nome) document.getElementById('username').value = nome;
+      if (periodo) document.getElementById('school-period').value = periodo;
+      if (sono) sonoInput.value = String(sono).replace('.', ',');
+    })();
 
     function mostrarModal(titulo, texto) {
       document.getElementById('modal-titulo').textContent = titulo;
@@ -142,7 +156,8 @@
       localStorage.setItem('carpeDiem_periodo', periodo);
       localStorage.setItem('carpeDiem_sono', sono);
 
-      window.location.href = 'adicionar_tarefa.html';
+      // Cronograma pronto escolhe o vestibular; o próprio vai direto para as tarefas
+      window.location.href = MODO === 'pronto' ? 'escolher-vestibular.html' : 'adicionar_tarefa.html';
     }
   </script>
 </body>

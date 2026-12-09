@@ -1,6 +1,6 @@
-const VAPID_PUBLIC_KEY = "BL_GYIpEZheWINVdd2ZtyAKyxG7Aqqjs_UqwSJ6juyNl-HQefBY2ZilTPb0MKDBRlTsqt66tuFCb4Jxv4A8xLug";
+const VAPID_PUBLIC_KEY = "BL1ifDizDRd5y3FyExJ9_xK-E1QnNWGehdk8TdK0nmFoZmq-zr1n33FnL5UxNOz9nrhFY3R7NfWLuxz2ZGcg93g";
 
-const PREFS_PADRAO = { lembreteBloco: true, antecedenciaMin: 10 };
+const PREFS_PADRAO = { lembreteBloco: true, antecedenciaMin: 10, pausas: true, checkin: true };
 
 function suportaPush() {
     return (
@@ -54,15 +54,35 @@ async function registrarServiceWorker() {
 
 window.addEventListener("load", registrarServiceWorker);
 
+// O "ready" do service worker NUNCA termina se ele não estiver registrado (ex.: rodando
+// localmente ou com o registro falhando). Por isso esperamos só alguns segundos.
+async function aguardarServiceWorker(ms = 3000) {
+    if (!("serviceWorker" in navigator)) return null;
+
+    return new Promise(resolve => {
+        const relogio = setTimeout(() => resolve(null), ms);
+
+        navigator.serviceWorker.ready.then(
+            registro => { clearTimeout(relogio); resolve(registro); },
+            () => { clearTimeout(relogio); resolve(null); }
+        );
+    });
+}
+
 async function obterInscricao() {
     if (!suportaPush()) return null;
 
-    const registro = await navigator.serviceWorker.ready;
+    const registro = await aguardarServiceWorker();
+
+    if (!registro) return null;
+
     return registro.pushManager.getSubscription();
 }
 
 // Retorna { ativo, permissao, prefs }
 async function statusLembretes() {
+    await garantirSessao();
+
     const permissao = suportaPush() ? Notification.permission : "unsupported";
     const inscricao = await obterInscricao().catch(() => null);
 
@@ -114,7 +134,12 @@ async function ativarLembretes(prefs = PREFS_PADRAO) {
     }
 
     try {
-        const registro = await navigator.serviceWorker.ready;
+        const registro = await aguardarServiceWorker(8000);
+
+        if (!registro) {
+            throw new Error("O serviço de lembretes ainda não está pronto. Recarregue a página e tente de novo.");
+        }
+
         const chave = urlBase64ParaUint8Array(VAPID_PUBLIC_KEY.trim());
 
         let inscricao = await registro.pushManager.getSubscription();
@@ -131,6 +156,8 @@ async function ativarLembretes(prefs = PREFS_PADRAO) {
                 applicationServerKey: chave
             });
         }
+
+        await garantirSessao();
 
         const json = inscricao.toJSON();
 
@@ -149,7 +176,7 @@ async function ativarLembretes(prefs = PREFS_PADRAO) {
         }
 
         return { ok: true };
-        } catch (erro) {
+    } catch (erro) {
         console.error(erro);
 
         if (erro && erro.name === "AbortError") {
@@ -165,6 +192,8 @@ async function ativarLembretes(prefs = PREFS_PADRAO) {
 
 async function desativarLembretes() {
     try {
+        await garantirSessao();
+
         const inscricao = await obterInscricao();
 
         if (!inscricao) return true;
@@ -185,6 +214,8 @@ async function desativarLembretes() {
 
 async function salvarPreferencias(prefs) {
     try {
+        await garantirSessao();
+
         const inscricao = await obterInscricao();
 
         if (!inscricao) return false;
@@ -205,7 +236,9 @@ async function salvarPreferencias(prefs) {
 async function testarNotificacaoLocal() {
     if (!suportaPush() || Notification.permission !== "granted") return false;
 
-    const registro = await navigator.serviceWorker.ready;
+    const registro = await aguardarServiceWorker(5000);
+
+    if (!registro) return false;
 
     await registro.showNotification("💜 Carpe Diem", {
         body: "Tudo certo! É assim que seus lembretes vão aparecer.",
